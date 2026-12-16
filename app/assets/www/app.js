@@ -180,6 +180,10 @@
   }
 
   /** One tap: start streaming right away, no preview step. */
+  function isCaptureSite(url) {
+    return /tiktok\.com|instagram\.com/i.test(url || '');
+  }
+
   function startFast(urlOverride) {
     var raw = urlOverride || $('link').value || '';
     var url = extractUrl(raw);
@@ -187,6 +191,20 @@
     $('link').value = url;
     $('result').classList.add('hidden');
     if (looksInstagram(url)) $('igHint').classList.remove('hidden');
+
+    // TikTok and Instagram refuse server networks, so the phone's own WebView
+    // loads the page and we catch the media request it makes. Silent, no taps.
+    if (isCaptureSite(url) && N.sniff) {
+      var sid = 's' + Date.now();
+      state.downloads[sid] = {
+        id: sid, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+        state: 'running', link: url, tries: 1, detail: '', mode: 'sniff'
+      };
+      renderActive();
+      try { N.sniff(url); } catch (e) { onSniffFailed(url); return; }
+      setBusy(false);
+      return;
+    }
 
     var id = 'j' + Date.now();
     var hit = cacheGet(url);
@@ -514,7 +532,39 @@
 
   /* ------------------------------- browser ----------------------------- */
 
+  function waitingSniffRow(link) {
+    for (var k in state.downloads) {
+      var r = state.downloads[k];
+      if (r.mode === 'sniff' && r.state === 'running') return r;
+    }
+    return null;
+  }
+
+  /** The hidden browser caught the media file; its download is already running natively. */
   window.onSniffed = function (url, page) {
+    var row = waitingSniffRow();
+    if (row) {
+      delete state.downloads[row.id];
+      renderActive();
+      return;
+    }
+    showSniffCard(url, page);
+  };
+
+  /** The hidden browser could not catch anything: fall back to the server path, silently. */
+  window.onSniffFailed = function (link) {
+    var row = waitingSniffRow(link);
+    if (row) {
+      row.mode = 'server';
+      row.deviceTried = false;
+      row.tries = 1;
+      startAttempt(row.id);
+      return;
+    }
+    startFast(link);
+  };
+
+  function showSniffCard(url, page) {
     var wrap = $('sniffList');
     $('sniffWrap').classList.remove('hidden');
     var el = document.createElement('div');

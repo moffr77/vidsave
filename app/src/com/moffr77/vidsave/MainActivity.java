@@ -38,6 +38,15 @@ public class MainActivity extends Activity {
     private String sniffedPage = "";
     private String pendingShared = null;
 
+    // Silent capture: a hidden WebView loads the page on the phone and we grab the
+    // media request the page itself makes. This is the TikTok path, because TikTok
+    // refuses server networks.
+    private WebView sniffWeb;
+    private String sniffLink = "";
+    private volatile boolean sniffActive = false;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable sniffTimeout;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -190,6 +199,104 @@ public class MainActivity extends Activity {
 
         root.addView(browserLayer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /* ---------------------- silent media capture ---------------------- */
+
+    void sniff(String link) {
+        String u = link == null ? "" : link.trim();
+        if (u.length() < 6) return;
+        if (!u.startsWith("http")) u = "https://" + u;
+        sniffLink = u;
+        sniffActive = true;
+        if (sniffWeb == null) {
+            sniffWeb = buildWebView();
+            WebSettings ws = sniffWeb.getSettings();
+            ws.setUserAgentString(Net.UA_ANDROID);
+            sniffWeb.setAlpha(0f);
+            sniffWeb.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    view.loadUrl(url);
+                    return true;
+                }
+
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    try {
+                        String url = request.getUrl().toString();
+                        if (looksLikeMedia(url)) {
+                            final String media = url;
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    onMediaCaptured(media);
+                                }
+                            });
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    return null;
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    view.evaluateJavascript(
+                            "(function(){try{var v=document.querySelector('video');" +
+                                    "var s=v?(v.currentSrc||v.src||''):'';" +
+                                    "if(!s){var m=document.querySelector('meta[property=\"og:video\"]');if(m)s=m.content;}" +
+                                    "return s||'';}catch(e){return '';}})()",
+                            new android.webkit.ValueCallback<String>() {
+                                public void onReceiveValue(String value) {
+                                    if (value == null) return;
+                                    String clean = value.replace("\"", "").trim();
+                                    if (clean.startsWith("http") && looksLikeMedia(clean)) onMediaCaptured(clean);
+                                }
+                            });
+                }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
+            lp.leftMargin = -4;
+            lp.topMargin = -4;
+            root.addView(sniffWeb, lp);
+        }
+        armSniffTimeout();
+        sniffWeb.loadUrl(u);
+    }
+
+    private void armSniffTimeout() {
+        if (sniffTimeout != null) ui.removeCallbacks(sniffTimeout);
+        sniffTimeout = new Runnable() {
+            public void run() {
+                if (!sniffActive) return;
+                sniffActive = false;
+                bridge.onSniffFailed(sniffLink);
+            }
+        };
+        ui.postDelayed(sniffTimeout, 15000);
+    }
+
+    /** The page asked for a media file: download it from the phone's own network. */
+    private void onMediaCaptured(String mediaUrl) {
+        if (!sniffActive) return;
+        if (mediaUrl == null || mediaUrl.length() < 10) return;
+        sniffActive = false;
+        if (sniffTimeout != null) ui.removeCallbacks(sniffTimeout);
+        String page = sniffWeb.getUrl();
+        String cookie = CookieManager.getInstance().getCookie("https://www.tiktok.com");
+        if (cookie == null) cookie = "";
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("id", "j" + System.currentTimeMillis());
+            o.put("url", mediaUrl);
+            o.put("referer", page == null ? "" : page);
+            o.put("cookie", cookie);
+            o.put("title", "");
+            o.put("mime", "video/mp4");
+            o.put("ext", "mp4");
+            bridge.download(o.toString());
+            bridge.onSniffed(mediaUrl, page == null ? "" : page);
+        } catch (Exception ignored) {
+        }
     }
 
     private int dp(int v) {

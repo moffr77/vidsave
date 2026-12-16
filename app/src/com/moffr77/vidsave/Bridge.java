@@ -158,6 +158,20 @@ public class Bridge {
 
     /* ------------------------------ browser ---------------------------- */
 
+    /** Silent capture path: load the page on the phone and grab its media request. */
+    @JavascriptInterface
+    public void sniff(String link) {
+        activity.sniff(link);
+    }
+
+    void onSniffFailed(String link) {
+        js("window.onSniffFailed(" + q(link) + ")");
+    }
+
+    void onSniffed(String url, String page) {
+        js("window.onSniffed(" + q(url) + "," + q(page) + ")");
+    }
+
     @JavascriptInterface
     public void openBrowser(String url) {
         activity.openBrowser(url);

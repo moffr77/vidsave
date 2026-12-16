@@ -27,7 +27,8 @@ window.Native = {
   resolve(u) { calls.push(['resolve', u]); },
   download(p) { const o = JSON.parse(p); calls.push(['download', o]); return o.id; },
   cancel(id) { calls.push(['cancel', id]); },
-  getClipboard() { return 'https://www.tiktok.com/@hankgreen1/video/7047596209028074758'; },
+  sniff(u) { calls.push(['sniff', u]); },
+  getClipboard() { return 'https://x.com/someone/status/1600649710662213632'; },
   openBrowser(u) { calls.push(['openBrowser', u]); },
   closeBrowser() {}, openUri(u) { calls.push(['openUri', u]); }, shareUri(u) { calls.push(['shareUri', u]); },
   history() { return JSON.stringify(historyStore); },
@@ -54,7 +55,7 @@ check('boot: no result card on open', doc.getElementById('result').classList.con
 
 // paste + one tap download
 click('btnPaste');
-check('paste: link filled', doc.getElementById('link').value.includes('tiktok.com'));
+check('paste: link filled', doc.getElementById('link').value.includes('x.com'));
 click('btnGo');
 let dl = calls.filter(c => c[0] === 'download').pop();
 check('one tap: download started immediately', !!dl, dl ? dl[1].url.slice(0, 60) : 'none');
