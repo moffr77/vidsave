@@ -56,11 +56,15 @@ public class MainActivity extends Activity {
         buildBrowserLayer();
         setContentView(root);
 
-        DownloadService.setListener(new DownloadService.Listener() {
-            public void onDownloadEvent(String json) {
-                if (bridge != null) bridge.deliverDownloadEvent(json);
-            }
-        });
+        try {
+            DownloadService.setListener(new DownloadService.Listener() {
+                public void onDownloadEvent(String json) {
+                    if (bridge != null) bridge.deliverDownloadEvent(json);
+                }
+            });
+        } catch (Throwable t) {
+            // Never let the download plumbing take the whole app down at startup.
+        }
 
         askNotificationPermission();
         handleIntent(getIntent());
@@ -320,7 +324,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        DownloadService.setListener(null);
+        try {
+            DownloadService.setListener(null);
+        } catch (Throwable ignored) {
+        }
         super.onDestroy();
     }
 }

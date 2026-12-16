@@ -478,9 +478,29 @@
     }
   }
 
+  /* The shell must never go dead: if anything in boot throws, keep the button alive. */
+  function safeBoot() {
+    try {
+      boot();
+    } catch (e) {
+      try {
+        var b = document.getElementById('btnGo');
+        if (b) b.onclick = function () { try { startFast(); } catch (_) {} };
+        var l = document.getElementById('link');
+        if (l) {
+          l.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); try { startFast(); } catch (_) {} }
+          });
+        }
+        var o = document.getElementById('btnOther');
+        if (o) o.onclick = function () { try { go(); } catch (_) {} };
+      } catch (_) {}
+    }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
+    document.addEventListener('DOMContentLoaded', safeBoot);
   } else {
-    boot();
+    safeBoot();
   }
 })();

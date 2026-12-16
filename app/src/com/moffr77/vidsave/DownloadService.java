@@ -70,7 +70,6 @@ public class DownloadService extends Service {
         String title = "";
         String mime = "video/mp4";
         String ext = "mp4";
-        String ext = "mp4";
         volatile boolean cancelled;
         volatile long done;
         volatile long total;
