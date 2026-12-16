@@ -10,3 +10,4 @@ tests/jvm/
 package-lock.json
 *.idsig
 .vault_*.json
+.gh_token
