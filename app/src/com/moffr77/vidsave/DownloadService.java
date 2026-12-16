@@ -70,9 +70,12 @@ public class DownloadService extends Service {
         String title = "";
         String mime = "video/mp4";
         String ext = "mp4";
+        String ext = "mp4";
         volatile boolean cancelled;
         volatile long done;
         volatile long total;
+        String mediaUrl = "";
+        String mediaReferer = "";
         Uri uri;
         File file;
     }
@@ -135,6 +138,27 @@ public class DownloadService extends Service {
         return START_NOT_STICKY;
     }
 
+    /** Reads the file name the worker served, so the gallery shows a real title. */
+    static String parseFileName(String contentDisposition) {
+        if (contentDisposition == null) return null;
+        int idx = contentDisposition.indexOf("filename*=UTF-8''");
+        try {
+            if (idx >= 0) {
+                String raw = contentDisposition.substring(idx + "filename*=UTF-8''".length()).trim();
+                int semi = raw.indexOf(';');
+                if (semi > 0) raw = raw.substring(0, semi);
+                return java.net.URLDecoder.decode(raw.trim(), "UTF-8");
+            }
+            int q1 = contentDisposition.indexOf("filename=\"");
+            if (q1 >= 0) {
+                int q2 = contentDisposition.indexOf('"', q1 + 10);
+                if (q2 > q1) return contentDisposition.substring(q1 + 10, q2);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     private static String nz(String s) {
         return s == null ? "" : s;
     }
@@ -193,6 +217,8 @@ public class DownloadService extends Service {
                 o.put("name", fileName(job));
                 o.put("uri", job.uri != null ? job.uri.toString() : (job.file != null ? Uri.fromFile(job.file).toString() : ""));
                 o.put("mime", job.mime);
+                if (job.mediaUrl.length() > 0) o.put("mediaUrl", job.mediaUrl);
+                if (job.mediaReferer.length() > 0) o.put("mediaReferer", job.mediaReferer);
             } catch (Exception ignored) {
             }
             emit(o.toString());
@@ -222,9 +248,24 @@ public class DownloadService extends Service {
             c = Net.open(url, Net.UA_ANDROID, job.referer, job.cookie, 30000);
             c.setRequestProperty("Accept", "*/*");
             int status = c.getResponseCode();
-            if (status >= 400) throw new IOException("HTTP " + status);
+            if (status >= 400) {
+                String body = "";
+                try {
+                    InputStream es = c.getErrorStream();
+                    if (es != null) body = Net.readAll(es, 4096);
+                } catch (Exception ignored) {
+                }
+                throw new IOException(body.length() > 0 ? body : ("HTTP " + status));
+            }
+            String servedMedia = c.getHeaderField("x-media-url");
+            if (servedMedia != null) job.mediaUrl = servedMedia;
+            String servedRef = c.getHeaderField("x-media-referer");
+            if (servedRef != null) job.mediaReferer = servedRef;
             job.total = c.getContentLength();
             String ctype = c.getContentType();
+            String cd = c.getHeaderField("Content-Disposition");
+            String served = parseFileName(cd);
+            if (served != null && served.length() > 0) job.title = served;
             if (ctype != null && ctype.startsWith("video/")) job.mime = ctype.split(";")[0];
 
             if (Build.VERSION.SDK_INT >= 29) {

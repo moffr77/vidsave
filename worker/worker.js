@@ -181,13 +181,13 @@ async function extractTikTok(pageUrl) {
         if (u) rawItems.push({ label: b.GearName || 'جودة عالية', ext: 'mp4', quality: 'hd', url: u, referer: 'https://www.tiktok.com/' });
       }
     }
-    if (v.downloadAddr) rawItems.push({ label: 'بدون علامة مائية', ext: 'mp4', quality: 'hd', url: v.downloadAddr, referer: 'https://www.tiktok.com/' });
+    if (v.downloadAddr) rawItems.push({ label: 'نسخة التنزيل', ext: 'mp4', quality: 'hd', url: v.downloadAddr, referer: 'https://www.tiktok.com/' });
   }
   if (!rawItems.length) {
     const play = firstMatch(raw, [/"playAddr":"([^"]+)"/]);
     const dl = firstMatch(raw, [/"downloadAddr":"([^"]+)"/]);
     if (play) rawItems.push({ label: 'أعلى جودة', ext: 'mp4', quality: 'hd', url: play, referer: 'https://www.tiktok.com/' });
-    if (dl) rawItems.push({ label: 'بدون علامة مائية', ext: 'mp4', quality: 'hd', url: dl, referer: 'https://www.tiktok.com/' });
+    if (dl) rawItems.push({ label: 'نسخة التنزيل', ext: 'mp4', quality: 'hd', url: dl, referer: 'https://www.tiktok.com/' });
   }
   if (!rawItems.length) throw new Error('tiktok_no_media');
   const items = await verifiedItems(rawItems, cookie);
@@ -534,7 +534,7 @@ async function resolveUrl(rawUrl) {
   }
 }
 
-async function proxyStream(request, url, referer, cookie) {
+async function proxyStream(request, url, referer, cookie, extraHeaders) {
   const range = request.headers.get('range');
   const headers = { 'user-agent': UA_ANDROID, accept: '*/*', 'accept-language': 'en-US,en;q=0.9' };
   if (referer) headers.referer = referer;
@@ -547,9 +547,53 @@ async function proxyStream(request, url, referer, cookie) {
     if (v) out.set(k, v);
   }
   if (!out.get('content-type')) out.set('content-type', 'video/mp4');
+  if (extraHeaders) for (const k of Object.keys(extraHeaders)) out.set(k, extraHeaders[k]);
   out.set('access-control-allow-origin', '*');
   out.set('cache-control', 'no-store');
   return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+/** Short-lived resolve cache: a repeat download of the same link skips extraction. */
+const RESOLVE_TTL = 600;
+
+function cacheKey(url) {
+  return new Request('https://vidsave.cache/resolve?u=' + encodeURIComponent(url), { method: 'GET' });
+}
+
+async function cachedResolve(url) {
+  try {
+    const cache = caches.default;
+    const hit = await cache.match(cacheKey(url));
+    if (hit) {
+      const body = await hit.json();
+      if (body && body.ok) return body;
+    }
+  } catch (e) {
+    /* cache is best effort */
+  }
+  const result = await resolveUrl(url);
+  if (result && result.ok) {
+    try {
+      const cache = caches.default;
+      const res = new Response(JSON.stringify(result), {
+        headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + RESOLVE_TTL },
+      });
+      await cache.put(cacheKey(url), res);
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  return result;
+}
+
+function fileNameFor(site, title, ext) {
+  let base = String(title || '')
+    .replace(/[\\/:*?"<>|\n\r\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (base.length > 48) base = base.slice(0, 48).trim();
+  if (!base) base = site + '-' + Date.now();
+  return base + '.' + (ext || 'mp4');
 }
 
 export default {
@@ -576,6 +620,32 @@ export default {
         return json({ ok: false, error: String((e && e.message) || e) }, 502);
       }
     }
+
+    // One-request download: resolve the page link and stream the best file straight back.
+    if (u.pathname === '/go') {
+      const link = u.searchParams.get('url');
+      if (!link) return json({ ok: false, error: 'missing_url' }, 400);
+      const r = await cachedResolve(link);
+      if (!r || !r.ok || !r.items || !r.items.length) {
+        return json({ ok: false, error: (r && r.error) || 'no_media', site: (r && r.site) || '' }, 404);
+      }
+      const it = r.items[0];
+      const name = fileNameFor(r.site || 'video', r.title, it.ext || 'mp4');
+      try {
+        return await proxyStream(request, it.url, it.referer || '', it.cookie || '', {
+          'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name),
+          'x-media-url': it.url,
+          'x-media-referer': it.referer || '',
+          'x-media-name': encodeURIComponent(name),
+          'x-items': String(r.items.length),
+        });
+      } catch (e) {
+        return json({ ok: false, error: 'stream_failed' }, 502);
+      }
+    }
+
+    // Warm-up ping: lets the app pay the cold start before the first tap.
+    if (u.pathname === '/ping') return new Response('pong', { headers: { 'content-type': 'text/plain', ...CORS } });
     return json({ ok: true, service: 'vidsave', routes: ['/resolve', '/proxy', '/health'] });
   },
 };

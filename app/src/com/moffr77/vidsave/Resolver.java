@@ -181,7 +181,7 @@ final class Resolver {
                         String play = v.optString("playAddr", "");
                         if (play.length() > 0) items.add(item("أعلى جودة", "mp4", "hd", 0, play, "https://www.tiktok.com/", cookie));
                         String dl = v.optString("downloadAddr", "");
-                        if (dl.length() > 0) items.add(item("بدون علامة مائية", "mp4", "hd", 0, dl, "https://www.tiktok.com/", cookie));
+                        if (dl.length() > 0) items.add(item("نسخة التنزيل", "mp4", "hd", 0, dl, "https://www.tiktok.com/", cookie));
                         break;
                     }
                 }
@@ -192,7 +192,7 @@ final class Resolver {
             String play = first(r.body, "\"playAddr\":\"([^\"]+)\"");
             String dl = first(r.body, "\"downloadAddr\":\"([^\"]+)\"");
             if (play != null) items.add(item("أعلى جودة", "mp4", "hd", 0, play, "https://www.tiktok.com/", cookie));
-            if (dl != null) items.add(item("بدون علامة مائية", "mp4", "hd", 0, dl, "https://www.tiktok.com/", cookie));
+            if (dl != null) items.add(item("نسخة التنزيل", "mp4", "hd", 0, dl, "https://www.tiktok.com/", cookie));
         }
         if (items.isEmpty()) throw new Exception("tiktok_no_media");
         return ok("tiktok", title.length() > 0 ? title : titleOf(r.body), thumb, items);

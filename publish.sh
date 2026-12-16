@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 TOK=$(tr -d '\n' < .gh_token)
 REPO=vidsave
 OWNER=moffr77
-VER=1.0
+VER=$(grep -o 'versionName="[^"]*"' app/AndroidManifest.xml | head -1 | cut -d'"' -f2)
 APK=app/VidSave-$VER.apk
 API=https://api.github.com
 
@@ -27,7 +27,7 @@ echo "[3/5] create release v$VER"
 BODY=$(cat RELEASE_NOTES.md)
 python3 - "$BODY" > /tmp/rel.json <<'PY'
 import json,sys
-print(json.dumps({"tag_name":"v1.0","name":"فيديوهاتي ١٫٠","body":sys.argv[1],"draft":False,"prerelease":False}))
+print(json.dumps({"tag_name":"v" + __import__("os").environ.get("VER","1.0"),"name":"فيديوهاتي ١٫٠","body":sys.argv[1],"draft":False,"prerelease":False}))
 PY
 REL=$(curl -s -X POST "$API/repos/$OWNER/$REPO/releases" -H "Authorization: Bearer $TOK" -H "Accept: application/vnd.github+json" -d @/tmp/rel.json)
 echo "$REL" | head -c 200; echo

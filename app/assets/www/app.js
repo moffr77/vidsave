@@ -55,6 +55,69 @@
 
   /* ------------------------------- resolve ------------------------------ */
 
+  var WORKER = 'https://vidsave.moffr77.workers.dev';
+  var CACHE_MS = 10 * 60 * 1000;
+
+  function cacheGet(link) {
+    try {
+      var raw = localStorage.getItem('vc:' + link);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.url || (Date.now() - (o.ts || 0)) > CACHE_MS) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+
+  function cachePut(link, o) {
+    try {
+      o.ts = Date.now();
+      localStorage.setItem('vc:' + link, JSON.stringify(o));
+    } catch (e) {}
+  }
+
+  function warmWorker() {
+    try {
+      fetch(WORKER + '/ping', { cache: 'no-store' }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /** One tap: start streaming right away, no preview step. */
+  function startFast(urlOverride) {
+    var url = (urlOverride || $('link').value || '').trim();
+    if (!url) { toast('الصق لينك الأول'); return; }
+    $('link').value = url;
+    $('result').classList.add('hidden');
+    if (looksInstagram(url)) $('igHint').classList.remove('hidden');
+
+    var id = 'j' + Date.now();
+    var hit = cacheGet(url);
+    var payload;
+    if (hit) {
+      payload = {
+        id: id,
+        url: WORKER + '/proxy?u=' + encodeURIComponent(hit.url) +
+             '&r=' + encodeURIComponent(hit.referer || '') +
+             '&k=' + encodeURIComponent(hit.cookie || ''),
+        referer: hit.referer || '', cookie: hit.cookie || '',
+        title: hit.name || 'فيديو', mime: 'video/mp4', ext: 'mp4'
+      };
+    } else {
+      payload = {
+        id: id, url: WORKER + '/go?url=' + encodeURIComponent(url),
+        referer: '', cookie: '', title: 'بنجهّز الفيديو…', mime: 'video/mp4', ext: 'mp4'
+      };
+    }
+    state.downloads[id] = {
+      id: id, title: payload.title, pct: -1, bytes: 0, total: 0, speed: 0, state: 'running', link: url
+    };
+    renderActive();
+    try { N.download(JSON.stringify(payload)); } catch (e) {
+      delete state.downloads[id]; renderActive(); toast('مش قادر أبدأ التنزيل'); return;
+    }
+    setBusy(false);
+  }
+
+  /** Secondary path: show the available qualities and let him pick. */
   function go(urlOverride) {
     var url = (urlOverride || $('link').value || '').trim();
     if (!url) { toast('الصق لينك الأول'); return; }
@@ -208,18 +271,37 @@
     if (j.state === 'done') {
       delete state.downloads[j.id];
       renderActive();
+      var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');
       var entry = {
-        id: j.id, title: (cur.title || 'فيديو'), uri: j.uri, mime: j.mime || 'video/mp4',
+        id: j.id, title: title, uri: j.uri, mime: j.mime || 'video/mp4',
         name: j.name || '', at: Date.now()
       };
       try { N.addHistory(JSON.stringify(entry)); } catch (e) {}
       state.history.unshift(entry);
       renderHistory();
+      if (cur.link && j.mediaUrl) {
+        cachePut(cur.link, { url: j.mediaUrl, referer: j.mediaReferer || '', name: j.name || title });
+      }
+      if (cur.link && looksInstagram(cur.link)) $('igHint').classList.add('hidden');
       toast('تم الحفظ في الاستوديو ✓');
     } else if (j.state === 'error') {
+      var link = cur.link || '';
       delete state.downloads[j.id];
       renderActive();
-      toast(j.cancelled ? 'تم إلغاء التنزيل' : 'التنزيل فشل، جرب تاني');
+      var err = String(j.error || '');
+      if (err.indexOf('instagram') >= 0) {
+        $('igHint').classList.remove('hidden');
+        toast('إنستجرام محتاج تسجيل دخول جوه التطبيق');
+      } else if (err.indexOf('youtube') >= 0) {
+        toast('يوتيوب مش مدعوم في النسخة دي');
+      } else if (err.indexOf('tiktok_short_link_dead') >= 0) {
+        toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخ اللينك الكامل');
+      } else if (j.cancelled) {
+        toast('تم إلغاء التنزيل');
+      } else {
+        toast('التنزيل فشل، جرب تاني');
+      }
+      if (link && looksInstagram(link)) $('igHint').classList.remove('hidden');
     } else {
       renderActive();
     }
@@ -309,8 +391,8 @@
 
   window.onSharedLink = function (url) {
     $('link').value = url;
-    toast('وصل لينك من تطبيق تاني، بنحلله…');
-    go(url);
+    toast('وصل لينك من تطبيق تاني، بننزّله…');
+    startFast(url);
   };
 
   /* ------------------------------ settings ----------------------------- */
@@ -336,9 +418,10 @@
   /* -------------------------------- init ------------------------------- */
 
   function bind() {
-    $('btnGo').onclick = function () { go(); };
+    $('btnGo').onclick = function () { startFast(); };
+    $('btnOther').onclick = function () { go(); };
     $('link').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); go(); }
+      if (e.key === 'Enter') { e.preventDefault(); startFast(); }
     });
     $('btnPaste').onclick = function () {
       var done = false;
@@ -383,6 +466,7 @@
 
   function boot() {
     bind();
+    warmWorker();
     try { state.settings = JSON.parse(N.getSettings ? N.getSettings() : '{"theme":"dark"}'); } catch (e) {}
     applyTheme();
     try { state.info = JSON.parse(N.appInfo ? N.appInfo() : '{}'); } catch (e) { state.info = {}; }

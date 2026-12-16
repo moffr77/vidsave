@@ -88,3 +88,7 @@ body{padding:0 14px 34px}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:var(--gold);
   animation:sp .8s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+.linkbtn{display:block;width:100%;margin:10px 0 0;padding:8px;background:none;border:none;
+  color:var(--muted);font-family:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.linkbtn:active{color:var(--gold)}
