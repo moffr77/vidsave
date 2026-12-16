@@ -38,32 +38,52 @@ public class MainActivity extends Activity {
     private String sniffedPage = "";
     private String pendingShared = null;
 
-    // Silent capture: a hidden WebView loads the page on the phone and we grab the
-    // media request the page itself makes. This is the TikTok path, because TikTok
-    // refuses server networks.
-    private WebView sniffWeb;
-    private String sniffLink = "";
-    private volatile boolean sniffActive = false;
-    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-    private Runnable sniffTimeout;
+    // Silent capture lives in this holder, which is only created when a download is
+    // requested. Nothing here touches the startup path.
+    private static final class Capture {
+        WebView web;
+        android.os.Handler ui;
+        Runnable timeout;
+        String link = "";
+        boolean active = false;
+    }
+
+    private Capture capture;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.parseColor("#0E0F12"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0E0F12"));
+        try {
+            getWindow().setStatusBarColor(Color.parseColor("#0E0F12"));
+            getWindow().setNavigationBarColor(Color.parseColor("#0E0F12"));
+        } catch (Throwable ignored) {
+        }
 
-        root = new FrameLayout(this);
-        mainWeb = buildWebView();
-        bridge = new Bridge(this, mainWeb);
-        mainWeb.addJavascriptInterface(bridge, "Native");
-        mainWeb.setWebViewClient(new WebViewClient());
-        mainWeb.loadUrl("file:///android_asset/www/index.html");
-        root.addView(mainWeb, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        try {
+            root = new FrameLayout(this);
+            mainWeb = buildWebView();
+            bridge = new Bridge(this, mainWeb);
+            mainWeb.addJavascriptInterface(bridge, "Native");
+            mainWeb.setWebViewClient(new WebViewClient());
+            mainWeb.loadUrl("file:///android_asset/www/index.html");
+            root.addView(mainWeb, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setContentView(root);
+        } catch (Throwable t) {
+            // Even if the web UI cannot start, show something instead of dying.
+            try {
+                TextView fallback = new TextView(this);
+                fallback.setText("فيديوهاتي");
+                setContentView(fallback);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
 
-        buildBrowserLayer();
-        setContentView(root);
+        try {
+            buildBrowserLayer();
+        } catch (Throwable ignored) {
+        }
 
         try {
             DownloadService.setListener(new DownloadService.Listener() {
@@ -75,8 +95,14 @@ public class MainActivity extends Activity {
             // Never let the download plumbing take the whole app down at startup.
         }
 
-        askNotificationPermission();
-        handleIntent(getIntent());
+        try {
+            askNotificationPermission();
+        } catch (Throwable ignored) {
+        }
+        try {
+            handleIntent(getIntent());
+        } catch (Throwable ignored) {
+        }
     }
 
     private WebView buildWebView() {
@@ -203,88 +229,108 @@ public class MainActivity extends Activity {
 
     /* ---------------------- silent media capture ---------------------- */
 
-    void sniff(String link) {
-        String u = link == null ? "" : link.trim();
-        if (u.length() < 6) return;
-        if (!u.startsWith("http")) u = "https://" + u;
-        sniffLink = u;
-        sniffActive = true;
-        if (sniffWeb == null) {
-            sniffWeb = buildWebView();
-            WebSettings ws = sniffWeb.getSettings();
-            ws.setUserAgentString(Net.UA_ANDROID);
-            sniffWeb.setAlpha(0f);
-            sniffWeb.setWebViewClient(new WebViewClient() {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    view.loadUrl(url);
-                    return true;
-                }
-
-                @Override
-                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                    try {
-                        String url = request.getUrl().toString();
-                        if (looksLikeMedia(url)) {
-                            final String media = url;
-                            runOnUiThread(new Runnable() {
-                                public void run() {
-                                    onMediaCaptured(media);
-                                }
-                            });
+    void sniff(final String link) {
+        try {
+            String u = link == null ? "" : link.trim();
+            if (u.length() < 6) return;
+            if (!u.startsWith("http")) u = "https://" + u;
+            if (capture == null) capture = new Capture();
+            final Capture c = capture;
+            if (c.ui == null) c.ui = new android.os.Handler(android.os.Looper.getMainLooper());
+            c.link = u;
+            c.active = true;
+            if (c.web == null) {
+                c.web = buildWebView();
+                WebSettings ws = c.web.getSettings();
+                ws.setUserAgentString(Net.UA_ANDROID);
+                c.web.setAlpha(0f);
+                c.web.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        try {
+                            view.loadUrl(url);
+                        } catch (Throwable ignored) {
                         }
-                    } catch (Exception ignored) {
+                        return true;
                     }
-                    return null;
-                }
 
-                @Override
-                public void onPageFinished(WebView view, String url) {
-                    view.evaluateJavascript(
-                            "(function(){try{var v=document.querySelector('video');" +
-                                    "var s=v?(v.currentSrc||v.src||''):'';" +
-                                    "if(!s){var m=document.querySelector('meta[property=\"og:video\"]');if(m)s=m.content;}" +
-                                    "return s||'';}catch(e){return '';}})()",
-                            new android.webkit.ValueCallback<String>() {
-                                public void onReceiveValue(String value) {
-                                    if (value == null) return;
-                                    String clean = value.replace("\"", "").trim();
-                                    if (clean.startsWith("http") && looksLikeMedia(clean)) onMediaCaptured(clean);
-                                }
-                            });
-                }
-            });
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
-            lp.leftMargin = -4;
-            lp.topMargin = -4;
-            root.addView(sniffWeb, lp);
-        }
-        armSniffTimeout();
-        sniffWeb.loadUrl(u);
-    }
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        try {
+                            String url = request.getUrl().toString();
+                            if (looksLikeMedia(url)) {
+                                final String media = url;
+                                runOnUiThread(new Runnable() {
+                                    public void run() {
+                                        onMediaCaptured(media);
+                                    }
+                                });
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        return null;
+                    }
 
-    private void armSniffTimeout() {
-        if (sniffTimeout != null) ui.removeCallbacks(sniffTimeout);
-        sniffTimeout = new Runnable() {
-            public void run() {
-                if (!sniffActive) return;
-                sniffActive = false;
-                bridge.onSniffFailed(sniffLink);
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        try {
+                            view.evaluateJavascript(
+                                    "(function(){try{var v=document.querySelector('video');" +
+                                            "var s=v?(v.currentSrc||v.src||''):'';" +
+                                            "if(!s){var m=document.querySelector('meta[property=og:video]');if(m)s=m.content;}" +
+                                            "return s||'';}catch(e){return '';}})()",
+                                    new android.webkit.ValueCallback<String>() {
+                                        public void onReceiveValue(String value) {
+                                            try {
+                                                if (value == null) return;
+                                                String clean = value.replace("\"", "").trim();
+                                                if (clean.startsWith("http") && looksLikeMedia(clean)) onMediaCaptured(clean);
+                                            } catch (Throwable ignored) {
+                                            }
+                                        }
+                                    });
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
+                lp.leftMargin = -4;
+                lp.topMargin = -4;
+                root.addView(c.web, lp);
             }
-        };
-        ui.postDelayed(sniffTimeout, 15000);
+            if (c.timeout != null) c.ui.removeCallbacks(c.timeout);
+            c.timeout = new Runnable() {
+                public void run() {
+                    try {
+                        if (!c.active) return;
+                        c.active = false;
+                        bridge.onSniffFailed(c.link);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            c.ui.postDelayed(c.timeout, 15000);
+            c.web.loadUrl(u);
+        } catch (Throwable t) {
+            try {
+                if (capture != null) capture.active = false;
+                if (bridge != null) bridge.onSniffFailed(link);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /** The page asked for a media file: download it from the phone's own network. */
     private void onMediaCaptured(String mediaUrl) {
-        if (!sniffActive) return;
-        if (mediaUrl == null || mediaUrl.length() < 10) return;
-        sniffActive = false;
-        if (sniffTimeout != null) ui.removeCallbacks(sniffTimeout);
-        String page = sniffWeb.getUrl();
-        String cookie = CookieManager.getInstance().getCookie("https://www.tiktok.com");
-        if (cookie == null) cookie = "";
         try {
+            Capture c = capture;
+            if (c == null || !c.active) return;
+            if (mediaUrl == null || mediaUrl.length() < 10) return;
+            c.active = false;
+            if (c.timeout != null) c.ui.removeCallbacks(c.timeout);
+            String page = c.web == null ? "" : c.web.getUrl();
+            String cookie = CookieManager.getInstance().getCookie("https://www.tiktok.com");
+            if (cookie == null) cookie = "";
             org.json.JSONObject o = new org.json.JSONObject();
             o.put("id", "j" + System.currentTimeMillis());
             o.put("url", mediaUrl);
@@ -295,7 +341,7 @@ public class MainActivity extends Activity {
             o.put("ext", "mp4");
             bridge.download(o.toString());
             bridge.onSniffed(mediaUrl, page == null ? "" : page);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         }
     }
 

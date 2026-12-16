@@ -57,6 +57,16 @@ check('fallback: server request started silently', calls.some(c => c[0] === 'dow
   JSON.stringify(calls.filter(c => c[0] === 'download').map(c => c[1].url.slice(0, 40))));
 check('fallback: still one row, no error shown', doc.querySelectorAll('#active .item').length === 1);
 
+// 3b. the capture module itself fails to load -> silent server fallback, app still usable
+({ w, calls, doc } = make());
+w.Native.sniff = function () { throw new Error('capture module unavailable'); };
+doc.getElementById('link').value = 'https://www.tiktok.com/@someone/video/999';
+doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
+check('capture module broken: server path runs instead',
+  calls.some(c => c[0] === 'download' && c[1].url.includes('/go?url=')),
+  JSON.stringify(calls.map(c => c[0])));
+check('capture module broken: page still alive', !!doc.getElementById('btnGo'));
+
 // 4. Facebook keeps the fast server path
 ({ w, calls, doc } = make());
 doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=10155529876156509';
