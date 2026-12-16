@@ -81,19 +81,122 @@
     } catch (e) {}
   }
 
+  /** Pull the first real URL out of share text, a pasted sentence, or a bare link. */
+  function extractUrl(text) {
+    var t = String(text || '').trim();
+    if (!t) return '';
+    var m = t.match(/https?:\/\/[^\s"'<>()\[\]]+/i);
+    if (!m) {
+      // a bare domain typed by hand, e.g. vm.tiktok.com/ZSGmtfrSM/
+      var d = t.match(/(?:^|\s)((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s"'<>]+)/i);
+      if (!d) return '';
+      return 'https://' + d[1];
+    }
+    var url = m[0].replace(/[.,;:!?،؛»«)\]}]+$/g, '');
+    return url;
+  }
+
+  var RETRY_DELAY_MS = 1200;
+  var ATTEMPT_TIMEOUT_MS = 20000;
+
+  function setRowDetail(id, text) {
+    var row = state.downloads[id];
+    if (!row) return;
+    row.detail = text;
+    renderActive();
+  }
+
+  function startAttempt(id) {
+    var row = state.downloads[id];
+    if (!row || row.state !== 'running') return;
+    row.startedAt = Date.now();
+    row.watchdog = setTimeout(function () {
+      var cur = state.downloads[id];
+      if (cur && cur.state === 'running') {
+        try { N.cancel(id); } catch (e) {}
+        onAttemptFailed(id, 'timeout 20s');
+      }
+    }, ATTEMPT_TIMEOUT_MS);
+    var payload = {
+      id: id,
+      url: WORKER + '/go?url=' + encodeURIComponent(row.link),
+      referer: '', cookie: '',
+      title: 'بنجهّز الفيديو…', mime: 'video/mp4', ext: 'mp4'
+    };
+    try { N.download(JSON.stringify(payload)); } catch (e) {
+      onAttemptFailed(id, 'bridge_error');
+    }
+  }
+
+  function clearWatchdog(id) {
+    var row = state.downloads[id];
+    if (row && row.watchdog) {
+      clearTimeout(row.watchdog);
+      row.watchdog = null;
+    }
+  }
+
+  /** One attempt failed: retry quietly, then fall back to the device, then to the browser. */
+  function onAttemptFailed(id, reason) {
+    clearWatchdog(id);
+    var row = state.downloads[id];
+    if (!row) return;
+    row.detail = reason;
+    row.state = 'running';
+    row.tries = (row.tries || 1);
+    if (row.tries < 3) {
+      row.tries += 1;
+      row.pct = -1;
+      row.bytes = 0;
+      row.total = 0;
+      renderActive();
+      setTimeout(function () { startAttempt(id); }, RETRY_DELAY_MS * row.tries);
+      return;
+    }
+    if (!row.deviceTried) {
+      row.deviceTried = true;
+      row.pct = -1;
+      renderActive();
+      try { N.resolve(row.link); } catch (e) { onAllFailed(id); }
+      return;
+    }
+    onAllFailed(id);
+  }
+
+  /** Nothing worked: hand the link to the in-app browser, which can still catch the file. */
+  function onAllFailed(id) {
+    clearWatchdog(id);
+    var row = state.downloads[id];
+    if (!row) return;
+    row.state = 'failed';
+    delete state.downloads[id];
+    renderActive();
+    try {
+      N.openBrowser(row.link);
+      toast('بنكمّل التنزيل من المتصفح');
+    } catch (e) {
+      toast('مش قادر أفتح اللينك ده، جرّب لينك تاني');
+    }
+  }
+
   /** One tap: start streaming right away, no preview step. */
   function startFast(urlOverride) {
-    var url = (urlOverride || $('link').value || '').trim();
-    if (!url) { toast('الصق لينك الأول'); return; }
+    var raw = urlOverride || $('link').value || '';
+    var url = extractUrl(raw);
+    if (!url) { toast('الصق لينك الفيديو'); return; }
     $('link').value = url;
     $('result').classList.add('hidden');
     if (looksInstagram(url)) $('igHint').classList.remove('hidden');
 
     var id = 'j' + Date.now();
     var hit = cacheGet(url);
-    var payload;
     if (hit) {
-      payload = {
+      state.downloads[id] = {
+        id: id, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+        state: 'running', link: url, tries: 1, detail: ''
+      };
+      renderActive();
+      var payload = {
         id: id,
         url: WORKER + '/proxy?u=' + encodeURIComponent(hit.url) +
              '&r=' + encodeURIComponent(hit.referer || '') +
@@ -101,19 +204,26 @@
         referer: hit.referer || '', cookie: hit.cookie || '',
         title: hit.name || 'فيديو', mime: 'video/mp4', ext: 'mp4'
       };
-    } else {
-      payload = {
-        id: id, url: WORKER + '/go?url=' + encodeURIComponent(url),
-        referer: '', cookie: '', title: 'بنجهّز الفيديو…', mime: 'video/mp4', ext: 'mp4'
-      };
+      var self = state.downloads[id];
+      self.startedAt = Date.now();
+      self.watchdog = setTimeout(function () {
+        var cur = state.downloads[id];
+        if (cur && cur.state === 'running') {
+          try { N.cancel(id); } catch (e) {}
+          onAttemptFailed(id, 'timeout 20s');
+        }
+      }, ATTEMPT_TIMEOUT_MS);
+      try { N.download(JSON.stringify(payload)); } catch (e) { onAttemptFailed(id, 'bridge_error'); }
+      setBusy(false);
+      return;
     }
+
     state.downloads[id] = {
-      id: id, title: payload.title, pct: -1, bytes: 0, total: 0, speed: 0, state: 'running', link: url
+      id: id, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+      state: 'running', link: url, tries: 1, detail: ''
     };
     renderActive();
-    try { N.download(JSON.stringify(payload)); } catch (e) {
-      delete state.downloads[id]; renderActive(); toast('مش قادر أبدأ التنزيل'); return;
-    }
+    startAttempt(id);
     setBusy(false);
   }
 
@@ -133,6 +243,11 @@
     var data;
     try { data = JSON.parse(json); } catch (e) { toast('رد غير مفهوم من المحلل'); return; }
     if (!data.ok) {
+      var pending = null;
+      for (var pk in state.downloads) {
+        if (state.downloads[pk].state === 'running' && state.downloads[pk].deviceTried) { pending = state.downloads[pk]; break; }
+      }
+      if (pending) { onAllFailed(pending.id); return; }
       var err = data.error || '';
       if (err.indexOf('instagram') >= 0) {
         $('igHint').classList.remove('hidden');
@@ -147,6 +262,38 @@
         $('igHint').classList.add('hidden');
         toast('مش قادر ألاقي الفيديو، جرب لينك تاني');
       }
+      return;
+    }
+    // If a fast-path row is waiting for the device answer, use it instead of showing the picker.
+    var waiting = null;
+    for (var k in state.downloads) {
+      if (state.downloads[k].state === 'running' && state.downloads[k].deviceTried) { waiting = state.downloads[k]; break; }
+    }
+    if (waiting && data.items && data.items.length) {
+      var it = data.items[0];
+      var id = waiting.id;
+      waiting.title = (data.title || 'فيديو').slice(0, 60);
+      waiting.tries = 1;
+      waiting.pct = -1;
+      renderActive();
+      var payload = {
+        id: id, url: it.url, referer: it.referer || '', cookie: it.cookie || '',
+        title: data.title || 'فيديو', mime: 'video/mp4', ext: it.ext || 'mp4'
+      };
+      waiting.startedAt = Date.now();
+      waiting.watchdog = setTimeout(function () {
+        var cur = state.downloads[id];
+        if (cur && cur.state === 'running') {
+          try { N.cancel(id); } catch (e) {}
+          onAllFailed(id);
+        }
+      }, ATTEMPT_TIMEOUT_MS);
+      try { N.download(JSON.stringify(payload)); } catch (e) { onAllFailed(id); }
+      if (looksInstagram(url)) $('igHint').classList.add('hidden');
+      return;
+    }
+    if (waiting && (!data.items || !data.items.length)) {
+      onAllFailed(waiting.id);
       return;
     }
     state.result = data;
@@ -243,6 +390,7 @@
         '<span class="muted">' + pct + '</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, j.pct)) + '%"></i></div>' +
         '<div class="meta"><span>' + sizeTxt + '</span><span>' + speedTxt + '</span></div>' +
+        (j.detail ? '<div class="detail">' + escapeHtml(j.detail) + '</div>' : '') +
         '<div class="actions"><button class="btn mini ghost" data-cancel="' + id + '">' +
         '<svg class="ic"><use href="#i-close"/></svg><span>إلغاء</span></button></div>';
       wrap.appendChild(el);
@@ -261,6 +409,7 @@
     var j;
     try { j = JSON.parse(json); } catch (e) { return; }
     var cur = state.downloads[j.id] || { title: j.name || 'فيديو' };
+    var wasRunning = cur.state === 'running';
     cur.pct = j.pct != null ? j.pct : cur.pct;
     cur.bytes = j.bytes || cur.bytes;
     cur.total = j.total || cur.total;
@@ -269,6 +418,7 @@
     state.downloads[j.id] = cur;
 
     if (j.state === 'done') {
+      clearWatchdog(j.id);
       delete state.downloads[j.id];
       renderActive();
       var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');
@@ -286,9 +436,13 @@
       toast('تم الحفظ في الاستوديو ✓');
     } else if (j.state === 'error') {
       var link = cur.link || '';
+      var err = String(j.error || '');
+      if (wasRunning && (cur.tries || 1) <= 3) {
+        onAttemptFailed(j.id, err.slice(0, 160));
+        return;
+      }
       delete state.downloads[j.id];
       renderActive();
-      var err = String(j.error || '');
       if (err.indexOf('instagram') >= 0) {
         $('igHint').classList.remove('hidden');
         toast('إنستجرام محتاج تسجيل دخول جوه التطبيق');
@@ -299,7 +453,7 @@
       } else if (j.cancelled) {
         toast('تم إلغاء التنزيل');
       } else {
-        toast('التنزيل فشل، جرب تاني');
+        toast('اللينك ده مش بيسمح بالتنزيل — افتح الفيديو وانسخ اللينك الكامل');
       }
       if (link && looksInstagram(link)) $('igHint').classList.remove('hidden');
     } else {

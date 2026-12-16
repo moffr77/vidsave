@@ -92,3 +92,6 @@ body{padding:0 14px 34px}
 .linkbtn{display:block;width:100%;margin:10px 0 0;padding:8px;background:none;border:none;
   color:var(--muted);font-family:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
 .linkbtn:active{color:var(--gold)}
+
+.detail{font-size:11px;color:var(--muted);opacity:.75;margin-top:6px;direction:ltr;text-align:left;
+  word-break:break-all;font-family:monospace}

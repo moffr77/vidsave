@@ -142,38 +142,48 @@ async function verifiedItems(items, cookie, ua) {
 
 /* ------------------------------- TikTok ------------------------------- */
 
-async function extractTikTok(pageUrl) {
-  const page = await fetchText(pageUrl, { ua: UA_ANDROID });
-  if (page.status >= 400) throw new Error('tiktok_page_' + page.status);
-  if (!/\/video\/\d+/.test(page.url) && !/\/photo\/\d+/.test(page.url)) {
-    throw new Error('tiktok_short_link_dead');
-  }
-  const cookie = cookieHeader(page.setCookie);
-  const raw = page.body;
-  let item = null;
+function parseTikTokPage(raw) {
   const m = raw.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
-  if (m) {
-    try {
-      const data = JSON.parse(m[1]);
-      const scope = data.__DEFAULT_SCOPE__ || {};
-      for (const key of Object.keys(scope)) {
-        const cand = scope[key] && scope[key].itemInfo && scope[key].itemInfo.itemStruct;
-        if (cand && cand.video) {
-          item = cand;
-          break;
-        }
-      }
-    } catch (e) {
-      /* regex fallback below */
-    }
+  if (!m) return null;
+  let data;
+  try {
+    data = JSON.parse(m[1]);
+  } catch (e) {
+    return null;
   }
-  const rawItems = [];
-  let title = null;
-  let thumb = null;
-  if (item && item.video) {
+  const scope = data.__DEFAULT_SCOPE__ || {};
+  let code = null;
+  for (const key of Object.keys(scope)) {
+    const node = scope[key];
+    if (!node || typeof node !== 'object') continue;
+    if (node.statusCode !== undefined && node.statusCode !== 0 && code === null) code = node.statusCode;
+    const cand = node.itemInfo && node.itemInfo.itemStruct;
+    if (cand && cand.video) return { item: cand, code: 0 };
+  }
+  return { item: null, code };
+}
+
+async function extractTikTok(pageUrl) {
+  let lastCode = null;
+  let cookie = '';
+  for (const ua of [UA_ANDROID, UA_DESKTOP]) {
+    const page = await fetchText(pageUrl, { ua });
+    if (page.status >= 400) {
+      lastCode = lastCode || 'http_' + page.status;
+      continue;
+    }
+    if (!/\/video\/\d+/.test(page.url) && !/\/photo\/\d+/.test(page.url)) {
+      throw new Error('tiktok_short_link_dead');
+    }
+    if (!cookie) cookie = cookieHeader(page.setCookie);
+    const parsed = parseTikTokPage(page.body);
+    if (!parsed || !parsed.item) {
+      lastCode = (parsed && parsed.code) || lastCode;
+      continue;
+    }
+    const item = parsed.item;
     const v = item.video;
-    title = item.desc || null;
-    thumb = v.cover || v.originCover || null;
+    const rawItems = [];
     if (v.playAddr) rawItems.push({ label: 'أعلى جودة', ext: 'mp4', quality: 'hd', url: v.playAddr, referer: 'https://www.tiktok.com/' });
     if (Array.isArray(v.bitrateInfo)) {
       for (const b of v.bitrateInfo) {
@@ -182,17 +192,23 @@ async function extractTikTok(pageUrl) {
       }
     }
     if (v.downloadAddr) rawItems.push({ label: 'نسخة التنزيل', ext: 'mp4', quality: 'hd', url: v.downloadAddr, referer: 'https://www.tiktok.com/' });
+    if (!rawItems.length) {
+      lastCode = lastCode || 'no_video_field';
+      continue;
+    }
+    const items = await verifiedItems(rawItems, cookie);
+    if (!items.length) {
+      lastCode = lastCode || 'cdn_blocked';
+      continue;
+    }
+    return {
+      site: 'tiktok',
+      title: item.desc || titleFrom(page.body) || 'فيديو تيك توك',
+      thumb: v.cover || v.originCover || null,
+      items,
+    };
   }
-  if (!rawItems.length) {
-    const play = firstMatch(raw, [/"playAddr":"([^"]+)"/]);
-    const dl = firstMatch(raw, [/"downloadAddr":"([^"]+)"/]);
-    if (play) rawItems.push({ label: 'أعلى جودة', ext: 'mp4', quality: 'hd', url: play, referer: 'https://www.tiktok.com/' });
-    if (dl) rawItems.push({ label: 'نسخة التنزيل', ext: 'mp4', quality: 'hd', url: dl, referer: 'https://www.tiktok.com/' });
-  }
-  if (!rawItems.length) throw new Error('tiktok_no_media');
-  const items = await verifiedItems(rawItems, cookie);
-  if (!items.length) throw new Error('tiktok_cdn_blocked');
-  return { site: 'tiktok', title: title || titleFrom(raw) || 'فيديو تيك توك', thumb: thumb || thumbFrom(raw), items };
+  throw new Error('tiktok_no_media(' + (lastCode === null ? 'unknown' : lastCode) + ')');
 }
 
 /* --------------------------------- X ---------------------------------- */
