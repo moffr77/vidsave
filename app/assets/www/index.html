@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>فيديوهاتي</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="dark">
+
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v10m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="2.5" width="6" height="3.5" rx="1.2" fill="currentColor"/><path d="M8.5 11h7M8.5 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="7" r="2.1" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2.1" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="17" r="2.1" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V4m0 0l-3.5 3.5M12 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2m-8 0l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><svg class="ic"><use href="#i-download"/></svg></div>
+    <div>
+      <h1>فيديوهاتي</h1>
+      <p>نزّل أي فيديو على الاستوديو</p>
+    </div>
+  </div>
+  <button class="iconbtn" id="btnSettings">
+    <svg class="ic"><use href="#i-gear"/></svg>
+    <span>الإعدادات</span>
+  </button>
+</header>
+
+<main>
+  <section class="card">
+    <label class="fieldlabel" for="link">لينك الفيديو</label>
+    <input id="link" class="link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
+           placeholder="https://www.tiktok.com/...">
+    <div class="row">
+      <button class="btn primary grow" id="btnGo"><svg class="ic"><use href="#i-download"/></svg><span>تحميل</span></button>
+      <button class="btn ghost" id="btnPaste"><svg class="ic"><use href="#i-paste"/></svg><span>لصق</span></button>
+      <button class="btn ghost" id="btnClear"><svg class="ic"><use href="#i-close"/></svg><span>مسح</span></button>
+    </div>
+    <div class="chips" id="sources">
+      <span class="chip"><i class="dot tiktok"></i>تيك توك</span>
+      <span class="chip"><i class="dot insta"></i>إنستجرام</span>
+      <span class="chip"><i class="dot fb"></i>فيسبوك</span>
+      <span class="chip"><i class="dot x"></i>إكس</span>
+      <span class="chip"><i class="dot direct"></i>لينك مباشر</span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="igHint">
+    <div class="hinthead"><svg class="ic warn"><use href="#i-lock"/></svg><b>إنستجرام محتاج تسجيل دخول مرة واحدة</b></div>
+    <p class="muted">افتح إنستجرام جوه التطبيق وسجّل دخولك مرة واحدة، بعدها أي ريل هيتنزّل بضغطة.</p>
+    <button class="btn gold" id="btnOpenIg"><svg class="ic"><use href="#i-bolt"/></svg><span>افتح إنستجرام</span></button>
+  </section>
+
+  <section class="card hidden" id="result">
+    <div class="media">
+      <img id="rThumb" class="thumb" alt="">
+      <div class="metas">
+        <b id="rTitle">—</b>
+        <span class="muted" id="rSite">—</span>
+      </div>
+    </div>
+    <div class="quals" id="rQuals"></div>
+  </section>
+
+  <section class="hidden" id="activeWrap">
+    <h2 class="sect">بيتنزّل دلوقتي</h2>
+    <div id="active"></div>
+  </section>
+
+  <section class="hidden" id="sniffWrap">
+    <h2 class="sect">من المتصفح</h2>
+    <div id="sniffList"></div>
+  </section>
+
+  <section>
+    <div class="sectrow">
+      <h2 class="sect">اللي نزّلته</h2>
+      <button class="btn mini ghost" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
+    </div>
+    <div id="history"></div>
+    <p class="empty" id="histEmpty">لسه مفيش فيديوهات. الصق لينك وابدأ.</p>
+  </section>
+</main>
+
+<div class="sheet hidden" id="settingsSheet">
+  <div class="sheetbox">
+    <div class="sheethead">
+      <h2>الإعدادات</h2>
+      <button class="iconbtn" id="btnCloseSettings"><svg class="ic"><use href="#i-close"/></svg><span>إغلاق</span></button>
+    </div>
+    <div class="setting">
+      <div><b>المظهر</b><p class="muted">فاتح ولا غامق</p></div>
+      <button class="btn ghost" id="btnTheme"><span id="themeLabel">غامق</span></button>
+    </div>
+    <div class="setting">
+      <div><b>مكان الحفظ</b><p class="muted" id="savePath">الاستوديو ← أفلام ← فيديوهاتي</p></div>
+      <svg class="ic gold"><use href="#i-folder"/></svg>
+    </div>
+    <div class="about" id="about"></div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

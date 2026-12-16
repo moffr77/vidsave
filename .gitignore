@@ -1,0 +1,12 @@
+node_modules/
+out/
+*.apk
+*.keystore
+.kspass
+.cf_token
+.cf_acc
+tests/out/
+tests/jvm/
+package-lock.json
+*.idsig
+.vault_*.json
