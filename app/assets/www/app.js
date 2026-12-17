@@ -34,8 +34,7 @@
     return ar((b / 1073741824).toFixed(2)).replace('.', '٫') + ' ج.ب';
   }
 
-  function toast(msg, ms) {
-    var t = $('toast');
+  function toast(msg, ms) {    var t = $('toast');
     t.textContent = msg;
     t.classList.remove('hidden');
     clearTimeout(t._h);
@@ -51,6 +50,19 @@
 
   function looksInstagram(url) {
     return /instagram\.com\//i.test(url || '');
+  }
+
+  /** A real name for a download: the site plus the video id when the link has one. */
+  function siteTitle(url) {
+    var u = String(url || '');
+    var site = 'فيديو';
+    if (/tiktok\.com/i.test(u)) site = 'فيديو تيك توك';
+    else if (/instagram\.com/i.test(u)) site = 'فيديو إنستجرام';
+    else if (/facebook\.com|fb\.watch/i.test(u)) site = 'فيديو فيسبوك';
+    else if (/twitter\.com|(^|\.)x\.com/i.test(u)) site = 'فيديو إكس';
+    else if (/youtu\.?be/i.test(u)) site = 'فيديو يوتيوب';
+    var id = (u.match(/\d{8,}/) || [])[0] || '';
+    return id ? site + ' ' + id : site;
   }
 
   /* ------------------------------- resolve ------------------------------ */
@@ -121,7 +133,7 @@
       id: id,
       url: WORKER + '/go?url=' + encodeURIComponent(row.link),
       referer: '', cookie: '',
-      title: 'بنجهّز الفيديو…', mime: 'video/mp4', ext: 'mp4'
+      title: siteTitle(row.link), mime: 'video/mp4', ext: 'mp4'
     };
     try { N.download(JSON.stringify(payload)); } catch (e) {
       onAttemptFailed(id, 'bridge_error');
@@ -188,6 +200,13 @@
     var raw = urlOverride || $('link').value || '';
     var url = extractUrl(raw);
     if (!url) { toast('الصق لينك الفيديو'); return; }
+    for (var rk in state.downloads) {
+      var running = state.downloads[rk];
+      if (running.state === 'running' && running.link === url) {
+        toast('الفيديو ده بينزل خلاص');
+        return;
+      }
+    }
     $('link').value = url;
     $('result').classList.add('hidden');
     if (looksInstagram(url)) $('igHint').classList.remove('hidden');
@@ -197,7 +216,7 @@
     if (isCaptureSite(url) && N.sniff) {
       var sid = 's' + Date.now();
       state.downloads[sid] = {
-        id: sid, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+        id: sid, title: siteTitle(url), pct: -1, bytes: 0, total: 0, speed: 0,
         state: 'running', link: url, tries: 1, detail: '', mode: 'sniff'
       };
       renderActive();
@@ -210,7 +229,7 @@
     var hit = cacheGet(url);
     if (hit) {
       state.downloads[id] = {
-        id: id, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+        id: id, title: siteTitle(url), pct: -1, bytes: 0, total: 0, speed: 0,
         state: 'running', link: url, tries: 1, detail: ''
       };
       renderActive();
@@ -237,7 +256,7 @@
     }
 
     state.downloads[id] = {
-      id: id, title: 'بنجهّز الفيديو…', pct: -1, bytes: 0, total: 0, speed: 0,
+      id: id, title: siteTitle(url), pct: -1, bytes: 0, total: 0, speed: 0,
       state: 'running', link: url, tries: 1, detail: ''
     };
     renderActive();
@@ -326,6 +345,7 @@
     $('rSite').textContent = (SITE_NAMES[d.site] || d.site || '') +
       (d.items.length > 1 ? ' • ' + ar(d.items.length) + ' جودات' : '');
     var img = $('rThumb');
+    img.onerror = function () { img.removeAttribute('src'); img.style.display = 'none'; };
     if (d.thumb) { img.src = d.thumb; img.style.display = 'block'; }
     else { img.removeAttribute('src'); img.style.display = 'none'; }
 
@@ -400,15 +420,15 @@
       var j = state.downloads[id];
       var el = document.createElement('div');
       el.className = 'item';
-      var pct = j.pct >= 0 ? ar(j.pct) + '٪' : '…';
+      var started = j.pct >= 0;
+      var pct = started ? ar(j.pct) + '٪' : 'بيبدأ…';
       var sizeTxt = j.total ? human(j.bytes) + ' / ' + human(j.total) : human(j.bytes);
       var speedTxt = j.speed ? human(j.speed) + '/ث' : '';
       el.innerHTML =
         '<div class="itemhead"><span class="spin"></span><b>' + escapeHtml(j.title) + '</b>' +
-        '<span class="muted">' + pct + '</span></div>' +
+        '<span class="muted nowrap">' + pct + '</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, j.pct)) + '%"></i></div>' +
-        '<div class="meta"><span>' + sizeTxt + '</span><span>' + speedTxt + '</span></div>' +
-        (j.detail ? '<div class="detail">' + escapeHtml(j.detail) + '</div>' : '') +
+        ((sizeTxt || speedTxt) ? '<div class="meta"><span>' + sizeTxt + '</span><span>' + speedTxt + '</span></div>' : '') +
         '<div class="actions"><button class="btn mini ghost" data-cancel="' + id + '">' +
         '<svg class="ic"><use href="#i-close"/></svg><span>إلغاء</span></button></div>';
       wrap.appendChild(el);
@@ -439,8 +459,7 @@
       clearWatchdog(j.id);
       delete state.downloads[j.id];
       renderActive();
-      var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');
-      var entry = {
+      var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');      var entry = {
         id: j.id, title: title, uri: j.uri, mime: j.mime || 'video/mp4',
         name: j.name || '', at: Date.now()
       };
@@ -487,20 +506,34 @@
     });
   }
 
+  function whenText(ts) {
+    var d = new Date(ts || Date.now());
+    var now = new Date();
+    var h12 = d.getHours() % 12; if (h12 === 0) h12 = 12;
+    var hm = ar(h12) + ':' + ar(('0' + d.getMinutes()).slice(-2)) + (d.getHours() < 12 ? ' ص' : ' م');
+    if (d.toDateString() === now.toDateString()) return 'النهارده ' + hm;
+    var y = new Date(now.getTime());
+    y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'امبارح ' + hm;
+    var months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    var txt = ar(d.getDate()) + ' ' + months[d.getMonth()];
+    if (d.getFullYear() !== now.getFullYear()) txt += ' ' + ar(d.getFullYear());
+    return txt + '، ' + hm;
+  }
+
   function renderHistory() {
     var wrap = $('history');
     wrap.innerHTML = '';
     var list = state.history || [];
     $('histEmpty').classList.toggle('hidden', list.length > 0);
+    $('btnClearHistory').classList.toggle('hidden', list.length === 0);
     list.forEach(function (h) {
       var el = document.createElement('div');
       el.className = 'item';
-      var when = new Date(h.at || Date.now());
-      var dateTxt = ar(when.getDate()) + '/' + ar(when.getMonth() + 1) + ' ' +
-        ar(when.getHours()) + ':' + ar(('0' + when.getMinutes()).slice(-2));
       el.innerHTML =
-        '<div class="itemhead"><svg class="ic gold"><use href="#i-play"/></svg><b>' +
-        escapeHtml(h.title) + '</b><span class="muted">' + dateTxt + '</span></div>' +
+        '<div class="itemhead"><b>' + escapeHtml(h.title) + '</b></div>' +
+        '<div class="sub">' + whenText(h.at) + '</div>' +
         '<div class="actions">' +
         '<button class="btn mini gold" data-open="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-play"/></svg><span>فتح</span></button>' +
         '<button class="btn mini ghost" data-share="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-share"/></svg><span>مشاركة</span></button>' +
@@ -561,6 +594,11 @@
       startAttempt(row.id);
       return;
     }
+    // The browser already handed this link to the server path: never start it twice.
+    for (var k in state.downloads) {
+      var r = state.downloads[k];
+      if (r.state === 'running' && r.link === link) return;
+    }
     startFast(link);
   };
 
@@ -571,9 +609,7 @@
     el.className = 'item';
     el.innerHTML =
       '<div class="itemhead"><svg class="ic gold"><use href="#i-bolt"/></svg>' +
-      '<b>لقينا فيديو في المتصفح</b></div>' +
-      '<p class="muted" style="direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis">' +
-      escapeHtml(String(url).slice(0, 70)) + '…</p>' +
+      '<b>لقينا الفيديو جوه الصفحة</b></div>' +
       '<div class="actions"><button class="btn mini gold" id="sniffDl">' +
       '<svg class="ic"><use href="#i-download"/></svg><span>نزّله</span></button></div>';
     wrap.innerHTML = '';
@@ -581,8 +617,7 @@
     $('sniffDl').onclick = function () {
       var payload = {
         id: 'j' + Date.now(), url: url, referer: page || '',
-        title: 'فيديو من المتصفح ' + new Date().toLocaleTimeString('ar-EG'),
-        mime: 'video/mp4', ext: 'mp4'
+        title: siteTitle(page || url), mime: 'video/mp4', ext: 'mp4'
       };
       try {
         N.download(JSON.stringify(payload));
@@ -605,17 +640,21 @@
     var light = state.settings.theme === 'light';
     document.body.classList.toggle('light', light);
     document.body.classList.toggle('dark', !light);
-    $('themeLabel').textContent = light ? 'فاتح' : 'غامق';
+    $('btnThemeDark').classList.toggle('on', !light);
+    $('btnThemeLight').classList.toggle('on', light);
+  }
+
+  function setTheme(theme) {
+    state.settings.theme = theme;
+    applyTheme();
+    try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
   }
 
   function renderAbout() {
     var i = state.info || {};
     $('about').innerHTML =
-      '<b>فيديوهاتي</b> — نسخة ' + ar(i.version || '1.0') + '<br>' +
-      'بتنزّل الفيديو مباشرة على الاستوديو بجودة عالية.<br>' +
-      'المصادر: تيك توك، إكس، فيسبوك، ولينكات مباشرة.<br>' +
-      'إنستجرام: بيفتح في متصفح التطبيق، سجّل دخولك مرة واحدة وبعدها ينزل عادي.<br>' +
-      'يوتيوب: مش مدعوم في النسخة دي.' +
+      '<b>فيديوهاتي</b> · نسخة ' + ar(i.version || '1.0') + '<br>' +
+      'بينزّل الفيديو على الاستوديو بأعلى جودة، من غير ما تسجّل دخول.' +
       (i.folder ? '<br>مجلد الحفظ: ' + escapeHtml(i.folder) : '');
   }
 
@@ -653,13 +692,17 @@
     $('btnOpenIg').onclick = function () {
       try { N.openBrowser('https://www.instagram.com/'); } catch (e) {}
     };
-    $('btnSettings').onclick = function () { $('settingsSheet').classList.remove('hidden'); };
-    $('btnCloseSettings').onclick = function () { $('settingsSheet').classList.add('hidden'); };
-    $('btnTheme').onclick = function () {
-      state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
-      applyTheme();
-      try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
+    $('btnSettings').onclick = function () {
+      var t = $('toast');
+      if (t) t.classList.add('hidden');
+      $('settingsSheet').classList.remove('hidden');
     };
+    $('settingsSheet').onclick = function (e) {
+      if (e.target === $('settingsSheet')) $('settingsSheet').classList.add('hidden');
+    };
+    $('btnCloseSettings').onclick = function () { $('settingsSheet').classList.add('hidden'); };
+    $('btnThemeDark').onclick = function () { setTheme('dark'); };
+    $('btnThemeLight').onclick = function () { setTheme('light'); };
     $('btnClearHistory').onclick = function () {
       try { N.clearHistory(); } catch (e) {}
       state.history = [];

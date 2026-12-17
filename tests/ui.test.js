@@ -62,7 +62,9 @@ check('one tap: download started immediately', !!dl, dl ? dl[1].url.slice(0, 60)
 check('one tap: uses the single-request /go endpoint', dl && dl[1].url.includes('/go?url='), dl ? dl[1].url.slice(0, 80) : '');
 check('one tap: no resolve round trip', !calls.some(c => c[0] === 'resolve'));
 check('one tap: progress row visible at once', !doc.getElementById('activeWrap').classList.contains('hidden'));
-check('one tap: row shows preparing', doc.querySelector('#active .itemhead b').textContent.includes('بنجهّز'));
+check('one tap: row shows a real title', /فيديو/.test(doc.querySelector('#active .itemhead b').textContent),
+  doc.querySelector('#active .itemhead b').textContent);
+check('one tap: row says it started', doc.querySelector('#active .itemhead .nowrap').textContent.indexOf('بيبدأ') === 0);
 
 const jobId = dl[1].id;
 window.onDownload(JSON.stringify({ id: jobId, state: 'running', pct: 35, bytes: 1700000, total: 5076682, speed: 2100000 }));
@@ -118,8 +120,11 @@ check('sniff: card shown', !doc.getElementById('sniffWrap').classList.contains('
 click('sniffDl');
 check('sniff: download started', calls.some(c => c[0] === 'download' && c[1].url === 'https://cdn.example/sniffed.mp4'));
 click('btnSettings');
-click('btnTheme');
+click('btnThemeLight');
 check('settings: theme toggles', doc.body.classList.contains('light') && settingsStore.theme === 'light');
+check('settings: light segment marked', doc.getElementById('btnThemeLight').classList.contains('on'));
+click('btnThemeDark');
+check('settings: back to dark', doc.body.classList.contains('dark') && settingsStore.theme === 'dark');
 click('btnCloseSettings');
 
 const failed = results.filter(r => !r.pass);

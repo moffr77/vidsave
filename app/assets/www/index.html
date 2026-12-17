@@ -19,6 +19,9 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="6" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="18" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.2 8.2 0 019.5 4 8.5 8.5 0 1020 14.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -45,14 +48,8 @@
       <button class="btn ghost" id="btnPaste"><svg class="ic"><use href="#i-paste"/></svg><span>لصق</span></button>
       <button class="btn ghost" id="btnClear"><svg class="ic"><use href="#i-close"/></svg><span>مسح</span></button>
     </div>
-    <div class="chips" id="sources">
-      <span class="chip"><i class="dot tiktok"></i>تيك توك</span>
-      <span class="chip"><i class="dot insta"></i>إنستجرام</span>
-      <span class="chip"><i class="dot fb"></i>فيسبوك</span>
-      <span class="chip"><i class="dot x"></i>إكس</span>
-      <span class="chip"><i class="dot direct"></i>لينك مباشر</span>
-    </div>
-    <button class="linkbtn" id="btnOther">جودة تانية</button>
+    <p class="srcs">بيشتغل مع تيك توك وإنستجرام وفيسبوك وإكس، وأي لينك فيديو مباشر</p>
+    <button class="btn mini ghost other" id="btnOther"><svg class="ic"><use href="#i-sliders"/></svg><span>جودة تانية</span></button>
   </section>
 
   <section class="card hidden" id="igHint">
@@ -85,10 +82,14 @@
   <section>
     <div class="sectrow">
       <h2 class="sect">اللي نزّلته</h2>
-      <button class="btn mini ghost" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
+      <button class="btn mini ghost hidden" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
     </div>
     <div id="history"></div>
-    <p class="empty" id="histEmpty">لسه مفيش فيديوهات. الصق لينك وابدأ.</p>
+    <div class="emptycard" id="histEmpty">
+      <svg class="ic"><use href="#i-folder"/></svg>
+      <b>لسه مفيش فيديوهات</b>
+      <span>الصق لينك في الخانة اللي فوق واضغط تحميل</span>
+    </div>
   </section>
 </main>
 
@@ -99,8 +100,11 @@
       <button class="iconbtn" id="btnCloseSettings"><svg class="ic"><use href="#i-close"/></svg><span>إغلاق</span></button>
     </div>
     <div class="setting">
-      <div><b>المظهر</b><p class="muted">فاتح ولا غامق</p></div>
-      <button class="btn ghost" id="btnTheme"><span id="themeLabel">غامق</span></button>
+      <div><b>المظهر</b><p class="muted">شكل التطبيق</p></div>
+      <div class="seg">
+        <button class="segbtn" id="btnThemeDark"><svg class="ic"><use href="#i-moon"/></svg><span>غامق</span></button>
+        <button class="segbtn" id="btnThemeLight"><svg class="ic"><use href="#i-sun"/></svg><span>فاتح</span></button>
+      </div>
     </div>
     <div class="setting">
       <div><b>مكان الحفظ</b><p class="muted" id="savePath">الاستوديو ← أفلام ← فيديوهاتي</p></div>

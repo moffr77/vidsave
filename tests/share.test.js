@@ -35,6 +35,13 @@ function tap(text) {
   return calls.filter(c => c[0] === 'download').pop();
 }
 
+/* A running row now blocks a second tap on the same link, so clear rows between cases. */
+function cancelAll() {
+  Array.prototype.forEach.call(doc.querySelectorAll('#active [data-cancel]'), function (b) {
+    b.dispatchEvent(new w.Event('click', { bubbles: true }));
+  });
+}
+
 // 1. his exact share text
 let dl = tap('ور عبر https://vm.tiktok.com/ZSGmtfrSM/');
 check('share text: url extracted from the Arabic sentence',
@@ -50,6 +57,7 @@ check('punctuation: arabic question mark stripped',
   dl ? decodeURIComponent(dl[1].url).slice(0, 100) : 'none');
 
 // 3. bare domain typed by hand
+cancelAll();
 dl = tap('vm.tiktok.com/ZSGmtfrSM/');
 check('bare domain: becomes https url',
   dl && dl[1].url.includes(encodeURIComponent('https://vm.tiktok.com/ZSGmtfrSM/')),
@@ -62,6 +70,7 @@ check('no url: nothing sent', calls.length === before);
 
 // 5. share intent path
 calls.length = 0;
+cancelAll();
 w.onSharedLink('من تيك توك: https://vt.tiktok.com/ZSGmtfrSM/');
 dl = calls.filter(c => c[0] === 'download').pop();
 check('share intent: extracted and downloaded', dl && dl[1].url.includes('vt.tiktok.com'));
@@ -70,8 +79,8 @@ check('share intent: extracted and downloaded', dl && dl[1].url.includes('vt.tik
 const id = dl[1].id;
 w.onDownload(JSON.stringify({ id, state: 'error', error: '{"ok":false,"error":"tiktok_no_media(10231)"}' }));
 check('retry: first failure keeps the row alive', !doc.getElementById('activeWrap').classList.contains('hidden'));
-check('retry: technical detail recorded', doc.querySelector('#active .detail') && doc.querySelector('#active .detail').textContent.includes('10231'),
-  doc.querySelector('#active .detail') ? doc.querySelector('#active .detail').textContent : 'none');
+check('retry: no technical text on screen', !doc.querySelector('#active .detail') &&
+  !/10231|http|error/i.test(doc.getElementById('active').textContent));
 
 setTimeout(() => {
   const dl2 = calls.filter(c => c[0] === 'download').pop();
@@ -80,6 +89,7 @@ setTimeout(() => {
 
   // 7. three failures -> device resolver, then browser
   calls.length = 0;
+  cancelAll();
   const dl3 = tap('https://vm.tiktok.com/ZSGmtfrSM/');
   const jid = dl3[1].id;
   w.onDownload(JSON.stringify({ id: jid, state: 'error', error: 'attempt1' }));

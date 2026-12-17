@@ -166,8 +166,25 @@ public class DownloadService extends Service {
         return NOTIF_BASE + Math.abs(id.hashCode() % 1000);
     }
 
+    private static final java.util.HashSet<String> GENERIC_NAMES = new java.util.HashSet<>(
+            java.util.Arrays.asList("video", "videoplayback", "download", "media", "file",
+                    "untitled", "clip", "reel", "out", "stream"));
+
+    /** Drops a media extension and the placeholder names CDNs like to serve. */
+    static String cleanTitle(String raw) {
+        if (raw == null) return "";
+        String base = raw.trim();
+        while (true) {
+            String stripped = base.replaceAll("(?i)\\.(mp4|m4v|mov|webm|mkv|avi|3gp)$", "").trim();
+            if (stripped.equals(base)) break;
+            base = stripped;
+        }
+        if (GENERIC_NAMES.contains(base.toLowerCase(Locale.US))) return "";
+        return base;
+    }
+
     private String fileName(Job job) {
-        String base = job.title == null ? "" : job.title.replaceAll("[\\\\/:*?\"<>|\\n\\r\\t]", " ").trim();
+        String base = cleanTitle(job.title).replaceAll("[\\\\/:*?\"<>|\\n\\r\\t]", " ").trim();
         if (base.length() > 48) base = base.substring(0, 48).trim();
         if (base.length() == 0) {
             base = "video-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());

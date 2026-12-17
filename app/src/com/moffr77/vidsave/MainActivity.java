@@ -80,10 +80,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        try {
-            buildBrowserLayer();
-        } catch (Throwable ignored) {
-        }
+        // The in-app browser is built on first use, never during startup.
 
         try {
             DownloadService.setListener(new DownloadService.Listener() {
@@ -369,6 +366,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSniffed() {
+        if (browserDownload == null) return;
         if (sniffedUrl == null || sniffedUrl.length() == 0) return;
         browserDownload.setVisibility(View.VISIBLE);
         bridge.deliverSniffed(sniffedUrl, sniffedPage);
@@ -382,7 +380,7 @@ public class MainActivity extends Activity {
             o.put("id", "j" + System.currentTimeMillis());
             o.put("url", sniffedUrl);
             o.put("referer", referer == null ? "" : referer);
-            o.put("title", "browser-" + System.currentTimeMillis());
+            o.put("title", "فيديو من المتصفح");
             o.put("mime", "video/mp4");
             o.put("ext", "mp4");
             bridge.download(o.toString());
@@ -395,6 +393,11 @@ public class MainActivity extends Activity {
     /* --------------------------- browser control ----------------------- */
 
     void openBrowser(String url) {
+        try {
+            if (browserLayer == null) buildBrowserLayer();
+        } catch (Throwable t) {
+            return;
+        }
         String u = url;
         if (!u.startsWith("http")) u = "https://" + u;
         sniffedUrl = "";
@@ -405,20 +408,22 @@ public class MainActivity extends Activity {
     }
 
     void closeBrowser() {
+        if (browserLayer == null) return;
         browserLayer.setVisibility(View.GONE);
-        browserWeb.loadUrl("about:blank");
+        if (browserWeb != null) browserWeb.loadUrl("about:blank");
         sniffedUrl = "";
         browserDownload.setVisibility(View.GONE);
     }
 
     void browserBack() {
+        if (browserWeb == null) return;
         if (browserWeb.canGoBack()) browserWeb.goBack();
         else closeBrowser();
     }
 
     @Override
     public void onBackPressed() {
-        if (browserLayer.getVisibility() == View.VISIBLE) {
+        if (browserLayer != null && browserLayer.getVisibility() == View.VISIBLE) {
             browserBack();
             return;
         }

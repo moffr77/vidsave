@@ -40,19 +40,18 @@ body{padding:0 14px 34px}
 .btn.mini{padding:8px 10px;font-size:13px;border-radius:12px}
 .btn[disabled]{opacity:.45;pointer-events:none}
 
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
-  background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:5px 10px}
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.dot.tiktok{background:#25F4EE}.dot.insta{background:#E1306C}.dot.fb{background:#1877F2}
-.dot.x{background:#8B98A5}.dot.direct{background:var(--gold)}
+.srcs{margin:12px 2px 0;font-size:12px;color:var(--muted);line-height:1.6}
+.other{margin-top:10px;color:var(--muted)}
+.other .ic{width:16px;height:16px}
 
 .hinthead{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .muted{color:var(--muted);font-size:13px;margin:6px 0 10px}
 
 .media{display:flex;gap:12px;align-items:flex-start}
 .thumb{width:96px;height:96px;border-radius:14px;object-fit:cover;background:var(--card2);border:1px solid var(--line)}
-.metas b{display:block;font-size:15px;margin-bottom:4px;word-break:break-word}
+.metas{flex:1;min-width:0}
+.metas b{display:block;font-size:15px;margin-bottom:4px;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .quals{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .qual{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);
   border-radius:14px;padding:10px 12px;font-size:14px;cursor:pointer}
@@ -64,11 +63,23 @@ body{padding:0 14px 34px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
 .itemhead{display:flex;gap:10px;align-items:center}
 .itemhead b{font-size:14px;flex:1;word-break:break-word}
+.nowrap{white-space:nowrap;flex:0 0 auto;margin:0;font-size:13px}
+.sub{font-size:12px;color:var(--muted);margin-top:2px}
 .bar{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:10px 0 6px}
 .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),#F3D08A);transition:width .25s}
-.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:2px}
 .actions{display:flex;gap:8px;margin-top:10px}
+.emptycard{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--card);
+  border:1px dashed var(--line);border-radius:16px;padding:18px 14px;text-align:center}
+.emptycard .ic{width:26px;height:26px;color:var(--muted);opacity:.7}
+.emptycard b{font-size:14px}
+.emptycard span{font-size:12px;color:var(--muted)}
 .empty{color:var(--muted);font-size:13px;text-align:center;padding:18px 0}
+.seg{display:inline-flex;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.segbtn{display:inline-flex;align-items:center;gap:5px;border:none;background:transparent;color:var(--muted);
+  font-family:inherit;font-size:13px;padding:7px 10px;border-radius:9px}
+.segbtn .ic{width:15px;height:15px}
+.segbtn.on{background:var(--card);color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.25)}
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:50}
 .sheetbox{width:100%;background:var(--card);border-top-left-radius:22px;border-top-right-radius:22px;
@@ -88,10 +99,6 @@ body{padding:0 14px 34px}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:var(--gold);
   animation:sp .8s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
-
-.linkbtn{display:block;width:100%;margin:10px 0 0;padding:8px;background:none;border:none;
-  color:var(--muted);font-family:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
-.linkbtn:active{color:var(--gold)}
 
 .detail{font-size:11px;color:var(--muted);opacity:.75;margin-top:6px;direction:ltr;text-align:left;
   word-break:break-all;font-family:monospace}
