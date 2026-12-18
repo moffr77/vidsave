@@ -65,7 +65,11 @@ echo "dex classes: $(grep -c 'Class descriptor' "$OUT/dex.txt")"
 echo "[7/7] package + sign"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT" && zip -q -j unsigned.apk dex/classes.dex)
-zip -q -r "$OUT/unsigned.apk" assets
+# رقم النسخة وتوكن الكاش وقت البناء على نسخة من assets (المصدر مايتلوثش)
+rm -rf "$OUT/assets" && cp -r assets "$OUT/assets"
+TOKEN=$(cat assets/www/index.html assets/www/app.js 2>/dev/null | sha256sum | cut -c1-12)
+sed -i "s|__APP_VERSION__|$VN|g; s|__BUILD_TOKEN__|$TOKEN|g" "$OUT/assets/www/index.html"
+(cd "$OUT" && zip -q -r unsigned.apk assets)
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 if [ ! -f "$KS" ]; then
