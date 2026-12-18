@@ -75,7 +75,10 @@ touch -t 198001010000 out/dex/classes.dex
 echo "[7/7] sign"
 APK="dist/VidSave-$V.apk"
 if [ -n "${SIGNING_B64:-}" ]; then
-  printf '%s' "$SIGNING_B64" | base64 -d > out/signing.bin
+  case "$SIGNING_B64" in
+    \{*) printf '%s' "$SIGNING_B64" > out/signing.bin ;;
+    *) printf '%s' "$SIGNING_B64" | base64 -d > out/signing.bin ;;
+  esac
   if python3 tools/read-signing.py out/signing.bin; then
     KS=build/ks.jks; KSPASS=file:build/kspass; KPASS=file:build/keypass; ALIAS=$(cat build/alias)
   elif [ -n "${KS_PASS:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
