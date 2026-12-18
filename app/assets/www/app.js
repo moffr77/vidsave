@@ -20,21 +20,30 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /* Latin digits everywhere: the Arabic-Indic zero is a dot, so «١٠٠» and «١٠»
+     look the same at small sizes. Labels stay Arabic; only the numerals are Latin. */
   function ar(value) {
-    var map = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-    return String(value).replace(/[0-9]/g, function (d) { return map[+d]; });
+    return String(value);
+  }
+
+  /** 5076682 -> "5,076,682": comma for thousands, Latin decimal point. */
+  function grouped(value) {
+    var parts = String(value).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
   }
 
   function human(bytes) {
     var b = Number(bytes) || 0;
     if (b <= 0) return '';
-    if (b < 1024) return ar(b) + ' بايت';
-    if (b < 1024 * 1024) return ar((b / 1024).toFixed(0)) + ' ك.ب';
-    if (b < 1024 * 1024 * 1024) return ar((b / 1048576).toFixed(1)).replace('.', '٫') + ' م.ب';
-    return ar((b / 1073741824).toFixed(2)).replace('.', '٫') + ' ج.ب';
+    if (b < 1024) return grouped(Math.round(b)) + ' بايت';
+    if (b < 1024 * 1024) return grouped((b / 1024).toFixed(0)) + ' ك.ب';
+    if (b < 1024 * 1024 * 1024) return grouped((b / 1048576).toFixed(1)) + ' م.ب';
+    return grouped((b / 1073741824).toFixed(2)) + ' ج.ب';
   }
 
-  function toast(msg, ms) {    var t = $('toast');
+  function toast(msg, ms) {
+    var t = $('toast');
     t.textContent = msg;
     t.classList.remove('hidden');
     clearTimeout(t._h);
@@ -421,7 +430,7 @@
       var el = document.createElement('div');
       el.className = 'item';
       var started = j.pct >= 0;
-      var pct = started ? ar(j.pct) + '٪' : 'بيبدأ…';
+      var pct = started ? ar(j.pct) + '%' : 'بيبدأ…';
       var sizeTxt = j.total ? human(j.bytes) + ' / ' + human(j.total) : human(j.bytes);
       var speedTxt = j.speed ? human(j.speed) + '/ث' : '';
       el.innerHTML =

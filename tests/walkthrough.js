@@ -41,9 +41,15 @@ window.Native = {
   await page.goto('file://' + path.join(WWW, 'index.html'), { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, 600));
 
+  const bad = [];
   const shot = async (name) => {
     await new Promise((r) => setTimeout(r, 350));
     await page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true });
+    const hit = await page.evaluate(() => {
+      const m = document.body.innerText.match(/[\u0660-\u0669]/);
+      return m ? document.body.innerText.slice(Math.max(0, m.index - 14), m.index + 14) : '';
+    });
+    if (hit) { bad.push(name + ' :: ' + hit.replace(/\s+/g, ' ')); console.log('ARABIC-INDIC DIGIT', name, hit); }
     console.log('shot', name);
   };
   const notes = [];
@@ -138,6 +144,8 @@ window.Native = {
   }));
   console.log('\nbuttons:', JSON.stringify(dom.buttons));
   console.log('unlabeled buttons:', dom.unlabeled, '| latin digits on screen:', dom.latinDigits);
+  console.log(bad.length ? 'ARABIC-INDIC DIGITS FOUND:\n' + bad.join('\n') : 'no Arabic-Indic digits on any screen');
   await browser.close();
   fs.writeFileSync(path.join(OUT, 'notes.txt'), notes.join('\n'));
+  process.exit(bad.length ? 1 : 0);
 })();

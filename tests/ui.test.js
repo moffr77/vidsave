@@ -69,7 +69,7 @@ check('one tap: row says it started', doc.querySelector('#active .itemhead .nowr
 const jobId = dl[1].id;
 window.onDownload(JSON.stringify({ id: jobId, state: 'running', pct: 35, bytes: 1700000, total: 5076682, speed: 2100000 }));
 check('progress: bar width', doc.querySelector('#active .bar > i').style.width === '35%');
-check('progress: arabic-indic percent', doc.querySelector('#active .itemhead .muted').textContent.includes('٣٥'));
+check('progress: latin percent', doc.querySelector('#active .itemhead .muted').textContent.includes('35%'));
 window.onDownload(JSON.stringify({
   id: jobId, state: 'done', pct: 100, bytes: 5076682, total: 5076682,
   uri: 'content://media/external/video/media/7', name: 'how many frogs.mp4', mime: 'video/mp4',
