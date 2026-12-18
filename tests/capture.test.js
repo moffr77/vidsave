@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 
-const WWW = '/home/sandbox/vidsave/app/assets/www';
+const WWW = require('path').join(__dirname, '..', 'app', 'assets', 'www');
 const html = fs.readFileSync(path.join(WWW, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(WWW, 'app.js'), 'utf8');
 

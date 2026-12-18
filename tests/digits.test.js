@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 
-const WWW = '/home/sandbox/vidsave/app/assets/www';
+const WWW = require('path').join(__dirname, '..', 'app', 'assets', 'www');
 const html = fs.readFileSync(path.join(WWW, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(WWW, 'app.js'), 'utf8');
 
@@ -106,7 +106,7 @@ check('digits: version is Latin', /1\.7|1\.8/.test(doc.getElementById('about').t
 
 // 11. source-level scan: the shipped files must not carry these characters at all,
 //     so a scan of the repo never reports a false positive from a comment.
-const ROOT = '/home/sandbox/vidsave/';
+const ROOT = require('path').join(__dirname, '..');
 const SOURCE = [
   'app/assets/www/app.js', 'app/assets/www/index.html', 'app/assets/www/styles.css',
   'app/src/com/moffr77/vidsave/MainActivity.java', 'app/src/com/moffr77/vidsave/DownloadService.java',

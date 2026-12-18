@@ -5,7 +5,7 @@ const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const path = require('path');
 
-const WWW = '/home/sandbox/vidsave/app/assets/www';
+const WWW = require('path').join(__dirname, '..', 'app', 'assets', 'www');
 const OUT = '/downloads/ui/walk';
 fs.mkdirSync(OUT, { recursive: true });
 
