@@ -20,8 +20,8 @@
 
   function $(id) { return document.getElementById(id); }
 
-  /* Latin digits everywhere: the Arabic-Indic zero is a dot, so «١٠٠» and «١٠»
-     look the same at small sizes. Labels stay Arabic; only the numerals are Latin. */
+  /* Latin digits everywhere: the Arabic-Indic zero is a dot, so 100 and 10 render
+     as the same shape at small sizes. Labels stay Arabic; numerals are Latin. */
   function ar(value) {
     return String(value);
   }

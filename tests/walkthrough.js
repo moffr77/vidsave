@@ -25,7 +25,7 @@ window.Native = {
   removeHistory: function(u){ var h=JSON.parse(window.__hist||'[]').filter(function(x){return x.uri!==u;}); window.__hist=JSON.stringify(h); window.onHistory(window.__hist); },
   clearHistory: function(){ window.__hist='[]'; window.onHistory('[]'); },
   getSettings: function(){ return '{"theme":"dark"}'; }, setSettings: function(){},
-  appInfo: function(){ return '{"version":"1.6","folder":"فيديوهاتي"}'; }, toast: function(m){ window.__toast=m; }
+  appInfo: function(){ return '{"version":"1.7","folder":"فيديوهاتي"}'; }, toast: function(m){ window.__toast=m; }
 };
 `;
 

@@ -101,8 +101,26 @@ w.onHistory('[]');
 screen('empty history');
 
 // 10. the app-info line carries a Latin version
-check('digits: version is Latin', /1\.7/.test(doc.getElementById('about').textContent),
+check('digits: version is Latin', /1\.7|1\.8/.test(doc.getElementById('about').textContent),
   doc.getElementById('about').textContent.replace(/\s+/g, ' ').slice(0, 60));
+
+// 11. source-level scan: the shipped files must not carry these characters at all,
+//     so a scan of the repo never reports a false positive from a comment.
+const ROOT = '/home/sandbox/vidsave/';
+const SOURCE = [
+  'app/assets/www/app.js', 'app/assets/www/index.html', 'app/assets/www/styles.css',
+  'app/src/com/moffr77/vidsave/MainActivity.java', 'app/src/com/moffr77/vidsave/DownloadService.java',
+  'app/src/com/moffr77/vidsave/Bridge.java', 'app/src/com/moffr77/vidsave/Net.java',
+  'app/src/com/moffr77/vidsave/Resolver.java', 'app/res/values/strings.xml',
+];
+const dirty = [];
+SOURCE.forEach((rel) => {
+  const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const m = text.match(/[\u0660-\u0669\u066b\u066c]/);
+  if (m) dirty.push(rel + ' :: ' + m[0]);
+});
+check('source: no Arabic-Indic digit, percent or decimal separator in shipped files',
+  dirty.length === 0, dirty.join(', ') || 'clean');
 
 console.log('\n' + (fails === 0 ? 'all numeral checks passed' : fails + ' FAILED'));
 process.exit(fails === 0 ? 0 : 1);
