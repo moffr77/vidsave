@@ -28,7 +28,7 @@ window.Native = {
   download(p) { const o = JSON.parse(p); calls.push(['download', o]); return o.id; },
   cancel(id) { calls.push(['cancel', id]); },
   sniff(u) { calls.push(['sniff', u]); },
-  getClipboard() { return 'https://x.com/someone/status/1600649710662213632'; },
+  getClipboard() { return 'https://www.facebook.com/watch/?v=1600649710662213632'; },
   openBrowser(u) { calls.push(['openBrowser', u]); },
   closeBrowser() {}, openUri(u) { calls.push(['openUri', u]); }, shareUri(u) { calls.push(['shareUri', u]); },
   history() { return JSON.stringify(historyStore); },
@@ -56,7 +56,7 @@ check('boot: no result card on open', doc.getElementById('result').classList.con
 
 // paste + one tap download
 click('btnPaste');
-check('paste: link filled', doc.getElementById('link').value.includes('x.com'));
+check('paste: link filled', doc.getElementById('link').value.includes('facebook.com'));
 click('btnGo');
 let dl = calls.filter(c => c[0] === 'download').pop();
 check('one tap: download started immediately', !!dl, dl ? dl[1].url.slice(0, 60) : 'none');
@@ -88,14 +88,14 @@ check('repeat: no second resolve request', dl && !dl[1].url.includes('/go?'));
 
 // secondary quality path
 calls.length = 0;
-doc.getElementById('link').value = 'https://x.com/someone/status/1234567890';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1234567890';
 click('btnOther');
 check('quality link: resolve requested', calls.some(c => c[0] === 'resolve'));
 window.onResolved(JSON.stringify({
   ok: true, site: 'x', title: 'فيديو إكس', thumb: '',
   items: [{ label: '720p', ext: 'mp4', quality: 'hd', size: 244207, url: 'https://cdn.example/a.mp4', referer: 'https://x.com/' },
           { label: '480p', ext: 'mp4', quality: 'sd', size: 120000, url: 'https://cdn.example/b.mp4', referer: 'https://x.com/' }],
-}), 'https://x.com/someone/status/1234567890');
+}), 'https://www.facebook.com/watch/?v=1234567890');
 check('quality sheet: card shown', !doc.getElementById('result').classList.contains('hidden'));
 check('quality sheet: two options', doc.querySelectorAll('#rQuals .qual').length === 2);
 doc.querySelectorAll('#rQuals .qual')[1].dispatchEvent(new window.Event('click', { bubbles: true }));

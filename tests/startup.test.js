@@ -59,7 +59,7 @@ check('fetch rejects: button works', !!r.w.document.getElementById('btnGo'));
 // 3. no native bridge at all (worst case: JS interface missing)
 r = boot({ nativeMissing: true });
 check('no bridge: page still renders', !!r.w.document.getElementById('link') && !!r.w.document.getElementById('btnGo'));
-r.w.document.getElementById('link').value = 'https://x.com/a/status/1';
+r.w.document.getElementById('link').value = 'https://www.facebook.com/watch/?v=1';
 let threw = false;
 try { r.w.document.getElementById('btnGo').dispatchEvent(new r.w.Event('click', { bubbles: true })); } catch (e) { threw = true; }
 check('no bridge: tapping the button does not crash the page', !threw);

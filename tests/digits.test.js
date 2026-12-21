@@ -47,7 +47,7 @@ doc.getElementById('btnPaste').dispatchEvent(new w.Event('click', { bubbles: tru
 screen('pasted link');
 
 // 3. a download in progress: percentage, size, speed
-doc.getElementById('link').value = 'https://x.com/CTVJLaidlaw/status/1600649710662213632';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1600649710662213632';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 const job = calls.filter(c => c[0] === 'download').pop()[1];
 w.onDownload(JSON.stringify({ id: job.id, state: 'running', pct: 30, bytes: 1523004, total: 5076682, speed: 1780000 }));
@@ -84,7 +84,7 @@ w.onResolved(JSON.stringify({
     { label: '1280p', ext: 'mp4', quality: 'hd', size: 16344602, url: 'https://video.twimg.com/a.mp4' },
     { label: '720p', ext: 'mp4', quality: 'sd', size: 8000000, url: 'https://video.twimg.com/b.mp4' },
   ],
-}), 'https://x.com/CTVJLaidlaw/status/1600649710662213632');
+}), 'https://www.facebook.com/watch/?v=1600649710662213632');
 screen('quality sheet');
 
 // 7. instagram hint

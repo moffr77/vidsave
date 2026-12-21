@@ -60,7 +60,7 @@ const tap = (text) => {
 };
 
 // 1. two links -> batch mode on, one summary at the end
-tap('https://x.com/a/status/1600649710662213632 https://x.com/b/status/1600649710662213633');
+tap('https://www.facebook.com/watch/?v=1600649710662213632 https://www.facebook.com/watch/?v=1600649710662213633');
 check('batch: setBatch(true) once', batches.length === 1 && batches[0][0] === 'set' && batches[0][1] === true);
 w.onDownload(JSON.stringify({
   id: downloads()[0].id, state: 'done', pct: 100, bytes: 100, total: 100,
@@ -77,7 +77,7 @@ check('batch: the summary counts both videos', notes[0] && notes[0][1] === 2, JS
 
 // 2. a single video is not a batch
 batches.length = 0;
-tap('https://x.com/c/status/1600649710662213634');
+tap('https://www.facebook.com/watch/?v=1600649710662213634');
 w.onDownload(JSON.stringify({
   id: downloads()[downloads().length - 1].id, state: 'done', pct: 100, bytes: 1, total: 1,
   uri: 'content://m/3', name: 'c.mp4', mime: 'video/mp4',
@@ -91,7 +91,7 @@ const copyBtn = lastRow.querySelector('[data-copy]');
 check('history: a copy-link button exists', !!copyBtn, lastRow.textContent.replace(/\s+/g, ' ').slice(0, 80));
 copyBtn.dispatchEvent(new w.Event('click', { bubbles: true }));
 check('history: copies the original link, not the stream url',
-  copies.length === 1 && copies[0] === 'https://x.com/c/status/1600649710662213634', copies[0]);
+  copies.length === 1 && copies[0] === 'https://www.facebook.com/watch/?v=1600649710662213634', copies[0]);
 check('history: the share button shares the file itself',
   !!lastRow.querySelector('[data-share]') &&
   lastRow.querySelector('[data-share]').getAttribute('data-share').indexOf('content://') === 0);
@@ -141,14 +141,14 @@ check('clipboard: plain text shows nothing', doc.getElementById('clipCard').clas
 // 7. a failed download leaves a retry row in the history
 cancelAll();
 calls.length = 0;
-doc.getElementById('link').value = 'https://x.com/zz/status/1600649710662218888';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1600649710662218888';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 const failId = calls[calls.length - 1].id;
 for (let i = 0; i < 4; i++) {
   w.onDownload(JSON.stringify({ id: failId, state: 'error', error: 'nope' }));
 }
 w.onResolved(JSON.stringify({ ok: false, site: 'x', error: 'nope' }),
-  'https://x.com/zz/status/1600649710662218888');
+  'https://www.facebook.com/watch/?v=1600649710662218888');
 const failedRow = Array.prototype.filter.call(
   doc.querySelectorAll('#history .item'), (r) => r.querySelector('[data-retry]'))[0];
 check('retry: a failed download is listed with "جرّب تاني"', !!failedRow,
@@ -168,7 +168,7 @@ w.onResolved(JSON.stringify({
     { label: '720p', ext: 'mp4', size: 2000, url: 'https://cdn/b.mp4' },
     { label: '480p', ext: 'mp4', size: 1000, url: 'https://cdn/c.mp4' },
   ],
-}), 'https://x.com/q/status/1600649710662217777');
+}), 'https://www.facebook.com/watch/?v=1600649710662217777');
 const quals = doc.querySelectorAll('#rQuals .qual');
 const sel = Array.prototype.findIndex.call(quals, (q) => q.classList.contains('sel'));
 check('quality: "متوسطة" preselects the middle one', sel === 1, 'selected index=' + sel);
@@ -180,7 +180,7 @@ doc.getElementById('btnSettings').dispatchEvent(new w.Event('click', { bubbles: 
 doc.getElementById('btnP2').dispatchEvent(new w.Event('click', { bubbles: true }));
 doc.getElementById('btnCloseSettings').dispatchEvent(new w.Event('click', { bubbles: true }));
 doc.getElementById('link').value =
-  'https://x.com/p/status/1600649710662211111 https://x.com/p/status/1600649710662212222';
+  'https://www.facebook.com/watch/?v=1600649710662211111 https://www.facebook.com/watch/?v=1600649710662212222';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('parallel: two start together when set to 2', calls.length === 2, 'downloads=' + calls.length);
 // a row left over from an earlier case can still be running, so >= 2 is the rule
@@ -193,7 +193,7 @@ calls.length = 0;
 doc.getElementById('btnSettings').dispatchEvent(new w.Event('click', { bubbles: true }));
 doc.getElementById('btnSize50').dispatchEvent(new w.Event('click', { bubbles: true }));
 doc.getElementById('btnCloseSettings').dispatchEvent(new w.Event('click', { bubbles: true }));
-doc.getElementById('link').value = 'https://x.com/big/status/1600649710662216666';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1600649710662216666';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 const bigId = calls[calls.length - 1].id;
 w.onDownload(JSON.stringify({ id: bigId, state: 'running', pct: 1, bytes: 1000, total: 90000000, speed: 1000 }));
@@ -239,6 +239,11 @@ check('a11y: the toast is a live region',
   doc.getElementById('toast').getAttribute('role') === 'status');
 check('a11y: the running list is a live region',
   doc.getElementById('active').getAttribute('aria-live') === 'polite');
+
+// 14. the source line never promises X
+const srcLine = doc.querySelector('.srcs') ? doc.querySelector('.srcs').textContent : '';
+check('copy: X is offered as a try, not a promise',
+  /إكس/.test(srcLine) && /مش مضمون/.test(srcLine), srcLine.trim());
 
 console.log('\n' + (fails === 0 ? 'all feature checks passed' : fails + ' FAILED'));
 process.exit(fails === 0 ? 0 : 1);

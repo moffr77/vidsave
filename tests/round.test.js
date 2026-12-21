@@ -51,7 +51,7 @@ const done = (id, uri, name, bytes) => w.onDownload(JSON.stringify({
 }));
 
 // 1. after a save, open and share are one tap away
-tap('https://x.com/a/status/1600649710662213632');
+tap('https://www.facebook.com/watch/?v=1600649710662213632');
 done(downloads()[0].id, 'content://media/external/video/media/7', 'فيديو إكس 1.mp4', 5076682);
 check('done card: appears after a download',
   !doc.getElementById('doneCard').classList.contains('hidden'));
@@ -68,11 +68,11 @@ check('done card: can be dismissed', doc.getElementById('doneCard').classList.co
 
 // 2. history filters
 done('j2', 'content://media/external/video/media/8', 'فيديو إكس 2.mp4', 1000);
-w.onResolved(JSON.stringify({ ok: false, site: 'x', error: 'nope' }), 'https://x.com/b/status/1600649710662213633');
-tap('https://x.com/b/status/1600649710662213633');
+w.onResolved(JSON.stringify({ ok: false, site: 'x', error: 'nope' }), 'https://www.facebook.com/watch/?v=1600649710662213633');
+tap('https://www.facebook.com/watch/?v=1600649710662213633');
 const failId = downloads()[downloads().length - 1].id;
 for (let i = 0; i < 4; i++) w.onDownload(JSON.stringify({ id: failId, state: 'error', error: 'nope' }));
-w.onResolved(JSON.stringify({ ok: false, site: 'x', error: 'nope' }), 'https://x.com/b/status/1600649710662213633');
+w.onResolved(JSON.stringify({ ok: false, site: 'x', error: 'nope' }), 'https://www.facebook.com/watch/?v=1600649710662213633');
 
 const rowsNow = () => doc.querySelectorAll('#history .item').length;
 doc.getElementById('btnFilterAll').dispatchEvent(new w.Event('click', { bubbles: true }));
@@ -91,7 +91,7 @@ doc.getElementById('btnFilterAll').dispatchEvent(new w.Event('click', { bubbles:
 check('filter: "الكل" brings everything back', rowsNow() === all);
 
 // 3. a list of links can wait for later
-doc.getElementById('link').value = 'https://x.com/q/status/1600649710662217777 https://x.com/w/status/1600649710662218889';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1600649710662217777 https://www.facebook.com/watch/?v=1600649710662218889';
 doc.getElementById('link').dispatchEvent(new w.Event('input', { bubbles: true }));
 check('queue: the save button appears for a list',
   !doc.getElementById('btnSaveQueue').classList.contains('hidden'));
@@ -107,10 +107,10 @@ check('queue: the card goes away once it runs',
   doc.getElementById('queueCard').classList.contains('hidden'));
 
 // 4. an interrupted batch is still waiting when the app opens again
-w.localStorage.setItem('savedQueue', JSON.stringify(['https://x.com/r/status/1600649710662211111']));
+w.localStorage.setItem('savedQueue', JSON.stringify(['https://www.facebook.com/watch/?v=1600649710662211111']));
 const dom2 = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://local.test/' });
 const w2 = dom2.window;
-w2.localStorage.setItem('savedQueue', JSON.stringify(['https://x.com/r/status/1600649710662211111']));
+w2.localStorage.setItem('savedQueue', JSON.stringify(['https://www.facebook.com/watch/?v=1600649710662211111']));
 w2.fetch = () => Promise.reject(new Error('offline'));
 w2.Native = {
   sniff() {}, resolve() {}, download() { return 'x'; }, cancel() {}, getClipboard() { return ''; },

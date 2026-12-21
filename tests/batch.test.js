@@ -40,7 +40,7 @@ const cancelAll = () => Array.prototype.forEach.call(
 
 // 1. three links in one paste -> one row now, the rest wait their turn
 doc.getElementById('link').value =
-  'https://x.com/a/status/1600649710662213632 https://x.com/b/status/1600649710662213633 ' +
+  'https://www.facebook.com/watch/?v=1600649710662213632 https://www.facebook.com/watch/?v=1600649710662213633 ' +
   'https://www.facebook.com/reel/10155529876156509';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('batch: only the first download starts now', downloads().length === 1, 'downloads=' + downloads().length);
@@ -48,7 +48,7 @@ check('batch: one row on screen', rows() === 1, 'rows=' + rows());
 check('batch: says how many are waiting', /3 /.test(doc.getElementById('toast').textContent),
   doc.getElementById('toast').textContent);
 check('batch: the box shows the first link',
-  doc.getElementById('link').value === 'https://x.com/a/status/1600649710662213632');
+  doc.getElementById('link').value === 'https://www.facebook.com/watch/?v=1600649710662213632');
 
 // 2. finish the first -> the second starts by itself
 const first = downloads()[0][1];
@@ -94,7 +94,7 @@ check('batch: cancelling clears the row and frees the queue', rows() === 0);
 
 // 7. a single link still behaves like before
 calls.length = 0;
-doc.getElementById('link').value = 'https://x.com/c/status/1600649710662213634';
+doc.getElementById('link').value = 'https://www.facebook.com/watch/?v=1600649710662213634';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('single: one download, one row', downloads().length === 1 && rows() === 1);
 
@@ -115,11 +115,11 @@ check('single: the row clears when it is done', rows() === 0);
 // 10. a single-line box glues pasted links together: they must still split
 calls.length = 0;
 doc.getElementById('link').value =
-  'https://x.com/g1/status/1600649710662219999https://www.facebook.com/reel/10155529876156777';
+  'https://www.facebook.com/watch/?v=1600649710662219999https://www.facebook.com/reel/10155529876156777';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('glued: only one starts now', downloads().length === 1, 'downloads=' + downloads().length);
 check('glued: the first link is whole',
-  decodeURIComponent(downloads()[0][1].url).includes('x.com/g1/status/1600649710662219999'),
+  decodeURIComponent(downloads()[0][1].url).includes('facebook.com/watch/?v=1600649710662219999'),
   decodeURIComponent(downloads()[0][1].url).slice(0, 90));
 w.onDownload(JSON.stringify({
   id: downloads()[0][1].id, state: 'done', pct: 100, bytes: 10, total: 10,

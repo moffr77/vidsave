@@ -87,7 +87,7 @@
     if (/tiktok\.com/i.test(u)) site = 'فيديو تيك توك';
     else if (/instagram\.com/i.test(u)) site = 'فيديو إنستجرام';
     else if (/facebook\.com|fb\.watch/i.test(u)) site = 'فيديو فيسبوك';
-    else if (/twitter\.com|(^|\.)x\.com/i.test(u)) site = 'فيديو إكس';
+    else if (/twitter\.com|(^|[\/.])x\.com/i.test(u)) site = 'فيديو إكس';
     else if (/youtu\.?be/i.test(u)) site = 'فيديو يوتيوب';
     var id = (u.match(/\d{8,}/) || [])[0] || '';
     return id ? site + ' ' + id : site;
@@ -309,7 +309,10 @@
 
   /** One tap: start streaming right away, no preview step. */
   function isCaptureSite(url) {
-    return /tiktok\.com|instagram\.com/i.test(url || '');
+    // X refuses server IPs (x_api_403), so it gets the same on-device capture as
+    // TikTok and Instagram. Unverified on a real phone yet: the server path stays
+    // behind it as a fallback, and the copy never promises X.
+    return /tiktok\.com|instagram\.com|twitter\.com|(^|[\/.])x\.com/i.test(url || '');
   }
 
   /* A list of links can wait for later, and a batch that was interrupted is
@@ -566,6 +569,9 @@
       } else if (err.indexOf('tiktok_short_link_dead') >= 0) {
         $('igHint').classList.add('hidden');
         toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخه من جواه');
+      } else if (err.indexOf('x_') >= 0) {
+        $('igHint').classList.add('hidden');
+        toast('إكس بيرفض التنزيل من السيرفر — بنجرّب من المتصفح، لو منفعش افتح الفيديو وجرّب تاني');
       } else {
         $('igHint').classList.add('hidden');
         toast('مش قادر ألاقي الفيديو، جرب لينك تاني');
@@ -831,6 +837,8 @@
         toast('يوتيوب مش مدعوم في النسخة دي');
       } else if (err.indexOf('tiktok_short_link_dead') >= 0) {
         toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخه من جواه');
+      } else if (err.indexOf('x_') >= 0) {
+        toast('إكس بيرفض التنزيل من السيرفر — بنجرّب من المتصفح، لو منفعش افتح الفيديو وجرّب تاني');
       } else if (j.cancelled) {
         toast('تم إلغاء التنزيل');
       } else {

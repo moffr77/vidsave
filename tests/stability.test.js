@@ -67,7 +67,7 @@ check('history: the list is capped at 60', doc.querySelectorAll('#history .item'
 // 5. two ids in the same millisecond stay distinct
 calls.length = 0;
 doc.getElementById('link').value =
-  'https://x.com/s1/status/1600649710662221111 https://x.com/s2/status/1600649710662222222';
+  'https://www.facebook.com/watch/?v=1600649710662221111 https://www.facebook.com/watch/?v=1600649710662222222';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 const ids = calls.map((c) => c.id);
 check('ids: two downloads never share an id', ids.length === 1 || ids[0] !== ids[1], ids.join(','));

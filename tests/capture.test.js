@@ -79,5 +79,18 @@ doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }
 check('facebook: server /go used', calls.some(c => c[0] === 'download' && c[1].url.includes('/go?url=')));
 check('facebook: no capture attempt', !calls.some(c => c[0] === 'sniff'));
 
+// X refuses server IPs, so it tries the phone's own browser first
+const xRun = make();
+xRun.doc.getElementById('link').value = 'https://x.com/someone/status/1600649710662213632';
+xRun.doc.getElementById('btnGo').dispatchEvent(new xRun.w.Event('click', { bubbles: true }));
+check('x: capture tried before the server',
+  xRun.calls.some(c => c[0] === 'sniff' && c[1].includes('x.com')),
+  JSON.stringify(xRun.calls));
+check('x: no server request before the capture answers',
+  !xRun.calls.some(c => c[0] === 'download'));
+xRun.w.onSniffFailed('https://x.com/someone/status/1600649710662213632');
+check('x: the server path still runs as a fallback',
+  xRun.calls.some(c => c[0] === 'download' && c[1].url.includes('/go?url=')));
+
 console.log('\n' + (fails === 0 ? 'all capture-path checks passed' : fails + ' FAILED'));
 process.exit(fails === 0 ? 0 : 1);
