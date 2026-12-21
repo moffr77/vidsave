@@ -1,6 +1,6 @@
 # فيديوهاتي — VidSave
 
-تطبيق أندرويد عربي ينزّل فيديوهات من تيك توك وإكس وفيسبوك وأي لينك مباشر، ويحفظها في استوديو الموبايل مباشرة.
+تطبيق أندرويد عربي ينزّل فيديوهات من تيك توك وإنستجرام وفيسبوك وأي لينك مباشر، ويحفظها في استوديو الموبايل مباشرة.
 An Arabic Android video downloader: paste a link (or share one from another app) and the video is saved to the phone's gallery at the best available quality.
 
 - Package: `com.moffr77.vidsave`
@@ -21,7 +21,7 @@ An Arabic Android video downloader: paste a link (or share one from another app)
 | Source | Path | Status |
 | --- | --- | --- |
 | TikTok | page JSON (`__UNIVERSAL_DATA_FOR_REHYDRATION__`) + cookies to the CDN | working |
-| X / Twitter | public tweet-result JSON, highest-bitrate MP4 | working |
+| X / Twitter | public tweet-result JSON, highest-bitrate MP4 | server refused on 2026-12-22 (`x_api_403`): X blocks server IPs; device-side capture not built yet |
 | Facebook | page JSON (`browser_native_hd_url` / `sd`), desktop crawler UA | working |
 | Direct video links | `og:video` / `<video src>` / raw `.mp4` | working |
 | Instagram | in-app browser + sniffer (needs one login inside the app) | needs login |
@@ -29,13 +29,20 @@ An Arabic Android video downloader: paste a link (or share one from another app)
 
 ## Build
 
-No Gradle. `aapt2` + `ecj` + `d8` + `zipalign` + `apksigner`:
+No Gradle. `aapt2` + `ecj` + `d8` + `zipalign` + `apksigner`, driven by `build.sh` at the repo root:
 
 ```bash
-# Android build-tools 34 and platform 34 (android.jar), plus ecj.jar
-export VIDSAVE_KS_PASS='<keystore password>'   # the keystore itself is not in this repo
-cd app && ./build.sh
+# needs Android build-tools 34, platform android-34 (android.jar) and ecj.jar
+ANDROID_HOME=/path/to/sdk \
+ECJ=/path/to/ecj.jar \
+KEYSTORE=app/vidsave.keystore \
+KS_PASS="$(cat app/.kspass)" \
+KEY_ALIAS=vidsave \
+./build.sh
+# -> dist/VidSave-<VERSION>.apk  (versionCode = major*10000 + minor*100 + patch)
 ```
+
+The version lives only in the root `VERSION` file; the build stamps it into the manifest, the page and `assets/VERSION`.
 
 The keystore password is kept in the owner's vault, never here.
 
