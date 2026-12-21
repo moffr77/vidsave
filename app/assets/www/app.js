@@ -89,10 +89,39 @@
     } catch (e) { return null; }
   }
 
+  var CACHE_MAX = 40;
+
   function cachePut(link, o) {
     try {
       o.ts = Date.now();
       localStorage.setItem('vc:' + link, JSON.stringify(o));
+      pruneCache(link);
+    } catch (e) {}
+  }
+
+  /* Every link used to leave a key behind for good, so the cache grew with no
+     limit. Keep only the newest entries. */
+  function pruneCache(keepKey) {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('vc:') === 0) keys.push(k);
+      }
+      if (keys.length <= CACHE_MAX) return;
+      var keep = 'vc:' + keepKey;
+      keys.sort(function (a, b) {
+        var ta = 0, tb = 0;
+        try { ta = JSON.parse(localStorage.getItem(a)).ts || 0; } catch (e) {}
+        try { tb = JSON.parse(localStorage.getItem(b)).ts || 0; } catch (e) {}
+        return ta - tb;
+      });
+      var drop = keys.length - CACHE_MAX;
+      for (var j = 0; j < keys.length && drop > 0; j++) {
+        if (keys[j] === keep) continue;
+        localStorage.removeItem(keys[j]);
+        drop--;
+      }
     } catch (e) {}
   }
 
@@ -217,6 +246,8 @@
       row.deviceTried = true;
       row.pct = -1;
       renderActive();
+      state.resolveUrl = row.link;
+      state.resolvePending = true;
       try { N.resolve(row.link); } catch (e) { onAllFailed(id); }
       return;
     }
@@ -473,10 +504,16 @@
     $('result').classList.add('hidden');
     if (looksInstagram(url)) $('igHint').classList.remove('hidden');
     setBusy(true);
-    try { N.resolve(url); } catch (e) { setBusy(false); toast('حصل خطأ، جرب تاني'); }
+    state.resolveUrl = url;
+    state.resolvePending = true;
+    try { N.resolve(url); } catch (e) { state.resolvePending = false; setBusy(false); toast('حصل خطأ، جرب تاني'); }
   }
 
   window.onResolved = function (json, url) {
+    // A slower answer for an older link must not overwrite the current one:
+    // only while a newer request is still waiting for its answer.
+    if (url && state.resolvePending && state.resolveUrl && url !== state.resolveUrl) return;
+    state.resolvePending = false;
     setBusy(false);
     var data;
     try { data = JSON.parse(json); } catch (e) { toast('رد غير مفهوم من المحلل'); return; }
@@ -505,7 +542,11 @@
     // If a fast-path row is waiting for the device answer, use it instead of showing the picker.
     var waiting = null;
     for (var k in state.downloads) {
-      if (state.downloads[k].state === 'running' && state.downloads[k].deviceTried) { waiting = state.downloads[k]; break; }
+      var cand = state.downloads[k];
+      if (cand.state !== 'running' || !cand.deviceTried) continue;
+      if (url && cand.link && cand.link !== url) continue;
+      waiting = cand;
+      break;
     }
     if (waiting && data.items && data.items.length) {
       var it = data.items[0];
@@ -671,6 +712,9 @@
     Array.prototype.forEach.call(wrap.querySelectorAll('[data-cancel]'), function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-cancel');
+        var gone = state.downloads[id];
+        clearWatchdog(id);
+        if (gone && gone.mode === 'sniff') sniffPending = false;
         try { N.cancel(id); } catch (e) {}
         delete state.downloads[id];
         renderActive();
