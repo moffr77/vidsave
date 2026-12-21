@@ -56,8 +56,11 @@ public class Bridge {
     public String download(String itemJson) {
         try {
             JSONObject o = new JSONObject(itemJson);
+            // Keep the id the page is tracking: it matches progress, cancel and history.
+            String id = o.optString("id", "");
+            if (id.length() == 0) id = "j" + System.currentTimeMillis();
             Intent i = new Intent(activity, DownloadService.class);
-            i.putExtra("id", "j" + System.currentTimeMillis());
+            i.putExtra("id", id);
             i.putExtra("url", o.optString("url"));
             i.putExtra("referer", o.optString("referer"));
             i.putExtra("cookie", o.optString("cookie"));
@@ -66,7 +69,7 @@ public class Bridge {
             i.putExtra("ext", o.optString("ext", "mp4"));
             if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(i);
             else activity.startService(i);
-            return o.optString("id", "");
+            return id;
         } catch (Exception e) {
             return "";
         }
@@ -212,10 +215,65 @@ public class Bridge {
             o.put("package", activity.getPackageName());
             o.put("worker", Resolver.WORKER);
             o.put("folder", DownloadService.FOLDER);
+            o.put("folderKey", DownloadService.folderKey(activity));
+            o.put("folderPath", DownloadService.relativePath(DownloadService.folderKey(activity)));
             return o.toString();
         } catch (Exception e) {
             return "{}";
         }
+    }
+
+    /** Hands the clipboard to the page when the app comes to the front. */
+    void deliverClipboard(final String text) {
+        if (text == null || text.length() == 0) return;
+        js("window.onClipboard(" + q(text) + ")");
+    }
+
+    /** Copies the original link of a finished download back to the clipboard. */
+    /** Opens the phone's gallery where the downloads landed. */
+    @JavascriptInterface
+    public void openFolder() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @JavascriptInterface
+    public void setFolder(String key) {
+        prefs.edit().putString(DownloadService.FOLDER_KEY, key == null ? "movies_folder" : key).apply();
+    }
+
+    @JavascriptInterface
+    public void copy(String text) {
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || text == null || text.length() == 0) return;
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text));
+            toast("اتنسخ اللينك ✓");
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** One notification for a whole batch, instead of one per finished video. */
+    @JavascriptInterface
+    public void notifyBatch(int count) {
+        prefs.edit().putBoolean("batch", false).apply();
+        if (count < 1) return;
+        try {
+            DownloadService.postBatchDone(activity, count);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** While a batch runs, per-video "done" notifications stay quiet. */
+    @JavascriptInterface
+    public void setBatch(boolean on) {
+        prefs.edit().putBoolean("batch", on).apply();
     }
 
     @JavascriptInterface

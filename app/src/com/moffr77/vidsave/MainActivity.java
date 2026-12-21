@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private String sniffedUrl = "";
     private String sniffedPage = "";
     private String pendingShared = null;
+    private String lastClipboard = "";
 
     // Silent capture lives in this holder, which is only created when a download is
     // requested. Nothing here touches the startup path.
@@ -421,6 +422,21 @@ public class MainActivity extends Activity {
         else closeBrowser();
     }
 
+    /** A copied link should be one tap away when the app comes to the front. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        try {
+            String text = bridge == null ? "" : bridge.getClipboard();
+            if (text.length() == 0) return;
+            if (text.equals(lastClipboard)) return;
+            lastClipboard = text;
+            bridge.deliverClipboard(text);
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     public void onBackPressed() {
         if (browserLayer != null && browserLayer.getVisibility() == View.VISIBLE) {
@@ -445,12 +461,30 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent intent) {
         if (intent == null) return;
-        if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String action = intent.getAction();
+        boolean many = Intent.ACTION_SEND_MULTIPLE.equals(action);
+        if (!Intent.ACTION_SEND.equals(action) && !many) return;
+
+        // Several videos shared at once arrive as streams; a single share is text.
         String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (many) {
+            StringBuilder all = new StringBuilder(text == null ? "" : text);
+            java.util.ArrayList<android.net.Uri> streams =
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (streams != null) {
+                for (int i = 0; i < streams.size(); i++) {
+                    android.net.Uri u = streams.get(i);
+                    if (u == null) continue;
+                    if (all.length() > 0) all.append('\n');
+                    all.append(u.toString());
+                }
+            }
+            text = all.toString();
+        }
         if (text == null) return;
-        String url = extractUrl(text);
-        if (url == null) return;
-        pendingShared = url;
+        String urls = extractUrls(text);
+        if (urls.length() == 0) return;
+        pendingShared = urls;
         mainWeb.postDelayed(new Runnable() {
             public void run() {
                 if (pendingShared != null) bridge.deliverShared(pendingShared);
@@ -458,11 +492,18 @@ public class MainActivity extends Activity {
         }, 900);
     }
 
-    private static String extractUrl(String text) {
+    /** Every link in the shared text, one per line; wrapper sentences never reach the page. */
+    private static String extractUrls(String text) {
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(https?://[^\\s]+)").matcher(text);
-        if (m.find()) return m.group(1);
-        return null;
+                .compile("https?://[^\\s]+").matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String url = m.group().replaceAll("[.,;:!?،؛»«)\\]}]+$", "");
+            if (url.length() == 0) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append(url);
+        }
+        return out.toString();
     }
 
     /* ---------------------------- permissions -------------------------- */

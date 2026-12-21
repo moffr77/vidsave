@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 V=$(tr -d ' \n\r\t' < VERSION)
 IFS=. read -r MA MI PA <<< "${V}.0"
 CODE=$(( MA * 10000 + MI * 100 + PA ))
-CLASSES="MainActivity DownloadService Bridge Net Resolver"
+CLASSES="MainActivity DownloadService Bridge Net Resolver Fetcher"
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 BT=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1); BT=${BT%/}
@@ -62,6 +62,7 @@ done
 
 echo "[5/7] stage the page with the version and a cache token from the files"
 cp -r app/assets out/assets
+cp VERSION out/assets/VERSION
 TOKEN=$(cat out/assets/www/index.html out/assets/www/app.js 2>/dev/null | sha256sum | cut -c1-12)
 sed -i "s|__APP_VERSION__|$V|g; s|__BUILD_TOKEN__|$TOKEN|g" out/assets/www/index.html
 if grep -q "__APP_VERSION__" out/assets/www/index.html; then echo "!!! the page still has a version placeholder" >&2; exit 1; fi

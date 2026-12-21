@@ -21,6 +21,8 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 005.7 0l2.3-2.3a4 4 0 10-5.7-5.7l-1 1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M13.5 10.5a4 4 0 00-5.7 0l-2.3 2.3a4 4 0 105.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 3.5h4v3h-4z" fill="currentColor"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="6" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="18" r="2.2" fill="var(--card2)" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.2 8.2 0 019.5 4 8.5 8.5 0 1020 14.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -41,6 +43,15 @@
 </header>
 
 <main>
+  <section class="card clipcard hidden" id="clipCard">
+    <div class="hinthead"><svg class="ic gold"><use href="#i-clip"/></svg><b>فيه لينك في الكليبورد</b></div>
+    <p class="muted" id="clipSite">تحبه ينزل؟</p>
+    <div class="row">
+      <button class="btn gold grow" id="btnClipGo"><svg class="ic"><use href="#i-download"/></svg><span>نزّله</span></button>
+      <button class="btn ghost" id="btnClipNo"><svg class="ic"><use href="#i-close"/></svg><span>بعدين</span></button>
+    </div>
+  </section>
+
   <section class="card">
     <label class="fieldlabel" for="link">لينك الفيديو</label>
     <input id="link" class="link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
@@ -84,7 +95,11 @@
   <section>
     <div class="sectrow">
       <h2 class="sect">اللي نزّلته</h2>
-      <button class="btn mini ghost hidden" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
+      <div class="sectbtns">
+        <button class="btn mini ghost hidden" id="btnOpenFolder"><svg class="ic"><use href="#i-folder"/></svg><span>افتح المجلد</span></button>
+        <button class="btn mini ghost hidden" id="btnClearFailed"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الفاشل</span></button>
+        <button class="btn mini ghost hidden" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
+      </div>
     </div>
     <div id="history"></div>
     <div class="emptycard" id="histEmpty">
@@ -108,9 +123,41 @@
         <button class="segbtn" id="btnThemeLight"><svg class="ic"><use href="#i-sun"/></svg><span>فاتح</span></button>
       </div>
     </div>
-    <div class="setting">
+    <div class="setting column">
       <div><b>مكان الحفظ</b><p class="muted" id="savePath">الاستوديو ← أفلام ← فيديوهاتي</p></div>
-      <svg class="ic gold"><use href="#i-folder"/></svg>
+      <div class="seg" id="folderSeg">
+        <button class="segbtn" id="btnFolderMain"><span>فيديوهاتي</span></button>
+        <button class="segbtn" id="btnFolderRoot"><span>أفلام</span></button>
+        <button class="segbtn" id="btnFolderDown"><span>تنزيلات</span></button>
+      </div>
+    </div>
+    <div class="setting column">
+      <div><b>الجودة الافتراضية</b><p class="muted" id="qualityHint">أعلى جودة متاحة</p></div>
+      <div class="seg">
+        <button class="segbtn" id="btnQHigh"><span>أعلى</span></button>
+        <button class="segbtn" id="btnQMid"><span>متوسطة</span></button>
+        <button class="segbtn" id="btnQLow"><span>أقل</span></button>
+      </div>
+    </div>
+    <div class="setting column">
+      <div><b>التحميلات مع بعض</b><p class="muted" id="parallelHint">واحد ورا التاني</p></div>
+      <div class="seg">
+        <button class="segbtn" id="btnP1"><span>واحد</span></button>
+        <button class="segbtn" id="btnP2"><span>اتنين</span></button>
+      </div>
+    </div>
+    <div class="setting column">
+      <div><b>أقصى حجم للفيديو</b><p class="muted" id="sizeHint">بلا حد</p></div>
+      <div class="seg">
+        <button class="segbtn" id="btnSizeOff"><span>بلا حد</span></button>
+        <button class="segbtn" id="btnSize50"><span>50 م.ب</span></button>
+        <button class="segbtn" id="btnSize100"><span>100 م.ب</span></button>
+        <button class="segbtn" id="btnSize500"><span>500 م.ب</span></button>
+      </div>
+    </div>
+    <div class="setting">
+      <div><b>نسخة التطبيق</b><p class="muted" id="updateLine">بيفحص…</p></div>
+      <svg class="ic gold"><use href="#i-bolt"/></svg>
     </div>
     <div class="about" id="about"></div>
   </div>
@@ -119,6 +166,5 @@
 <div class="toast hidden" id="toast"></div>
 
 <script src="app.js"></script>
-<div id="appVer" dir="rtl" style="text-align:center;font-size:11px;color:#8a93a3;padding:8px 0 12px">النسخة __APP_VERSION__</div>
 </body>
 </html>

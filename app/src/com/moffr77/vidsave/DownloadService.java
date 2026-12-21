@@ -38,6 +38,65 @@ public class DownloadService extends Service {
 
     static final String CHANNEL_ID = "vidsave_downloads";
     static final String FOLDER = "فيديوهاتي";
+    static final String FOLDER_KEY = "saveFolder";
+
+    /** The folder choices in Settings: key -> {collection, relative path}. */
+    static String relativePath(String key) {
+        if ("movies_root".equals(key)) return Environment.DIRECTORY_MOVIES;
+        if ("downloads".equals(key)) return Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER;
+        return Environment.DIRECTORY_MOVIES + "/" + FOLDER;
+    }
+
+    static String folderKey(android.content.Context c) {
+        try {
+            String k = c.getSharedPreferences("vidsave", android.content.Context.MODE_PRIVATE)
+                    .getString(FOLDER_KEY, "movies_folder");
+            return k == null ? "movies_folder" : k;
+        } catch (Exception e) {
+            return "movies_folder";
+        }
+    }
+
+    /** True while a batch is running: per-video "done" notifications stay quiet. */
+    static boolean batchActive(android.content.Context c) {
+        try {
+            return c.getSharedPreferences("vidsave", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("batch", false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** One notification for the whole batch. */
+    static void postBatchDone(android.content.Context c, int count) {
+        try {
+            NotificationManager nm =
+                    (NotificationManager) c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) ensureChannel(c, nm);
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            PendingIntent pi = PendingIntent.getActivity(c, 77, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            String text = count == 1 ? "فيديو واحد جاهز في الاستوديو"
+                    : count + " فيديوهات جاهزة في الاستوديو";
+            Notification n = new Notification.Builder(c, Build.VERSION.SDK_INT >= 26 ? CHANNEL_ID : "")
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("فيديوهاتي")
+                    .setContentText(text)
+                    .setOngoing(false)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build();
+            nm.notify(78, n);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void ensureChannel(android.content.Context c, NotificationManager nm) {
+        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "التنزيلات",
+                NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannel(ch);
+    }
     static final int NOTIF_BASE = 4200;
 
     public interface Listener {
@@ -238,7 +297,10 @@ public class DownloadService extends Service {
             } catch (Exception ignored) {
             }
             emit(o.toString());
-            if (nm != null) nm.notify(notifId(job.id), buildNotification(job, 100, job.done, "تم الحفظ في الاستوديو", false));
+            if (nm != null) {
+                if (batchActive(this)) nm.cancel(notifId(job.id));
+                else nm.notify(notifId(job.id), buildNotification(job, 100, job.done, "تم الحفظ في الاستوديو", false));
+            }
         } else {
             JSONObject o = new JSONObject();
             try {
@@ -255,90 +317,95 @@ public class DownloadService extends Service {
     }
 
     /** One attempt: open the URL, create the gallery entry, stream the bytes into it. */
-    private void downloadFrom(Job job, String url) throws Exception {
-        ContentResolver cr = getContentResolver();
-        InputStream in = null;
-        OutputStream out = null;
-        HttpURLConnection c = null;
-        try {
-            c = Net.open(url, Net.UA_ANDROID, job.referer, job.cookie, 30000);
-            c.setRequestProperty("Accept", "*/*");
-            int status = c.getResponseCode();
-            if (status >= 400) {
-                String body = "";
-                try {
-                    InputStream es = c.getErrorStream();
-                    if (es != null) body = Net.readAll(es, 4096);
-                } catch (Exception ignored) {
-                }
-                throw new IOException(body.length() > 0 ? body : ("HTTP " + status));
-            }
-            String servedMedia = c.getHeaderField("x-media-url");
-            if (servedMedia != null) job.mediaUrl = servedMedia;
-            String servedRef = c.getHeaderField("x-media-referer");
-            if (servedRef != null) job.mediaReferer = servedRef;
-            job.total = c.getContentLength();
-            String ctype = c.getContentType();
-            String cd = c.getHeaderField("Content-Disposition");
-            String served = parseFileName(cd);
-            if (served != null && served.length() > 0) job.title = served;
-            if (ctype != null && ctype.startsWith("video/")) job.mime = ctype.split(";")[0];
+    private void downloadFrom(final Job job, String url) throws Exception {
+        final ContentResolver cr = getContentResolver();
+        final boolean[] created = new boolean[]{false};
+        final long[] lastEmit = new long[]{0};
+        final long[] started = new long[]{SystemClock.elapsedRealtime()};
 
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Video.Media.DISPLAY_NAME, fileName(job));
-                cv.put(MediaStore.Video.Media.MIME_TYPE, job.mime);
-                cv.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + FOLDER);
-                cv.put(MediaStore.Video.Media.IS_PENDING, 1);
-                job.uri = cr.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
-                if (job.uri == null) throw new IOException("media_store_insert_failed");
-                out = cr.openOutputStream(job.uri);
-            } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), FOLDER);
-                if (!dir.exists() && !dir.mkdirs()) throw new IOException("mkdir_failed");
-                job.file = new File(dir, fileName(job));
-                out = new FileOutputStream(job.file);
-            }
-            if (out == null) throw new IOException("open_output_failed");
-
-            in = c.getInputStream();
-            final long started = SystemClock.elapsedRealtime();
-            final long[] lastEmit = new long[]{0};
-            Net.copy(in, out, job.total, new Net.Progress() {
-                public boolean onBytes(long done, long total) {
-                    job.done = done;
-                    long now = SystemClock.elapsedRealtime();
-                    if (now - lastEmit[0] > 400) {
-                        lastEmit[0] = now;
-                        long elapsed = Math.max(1, now - started);
-                        long speed = done * 1000 / elapsed;
-                        int pct = total > 0 ? (int) (done * 100 / total) : -1;
-                        emitProgress(job, pct, done, total, speed);
-                        updateNotification(job, pct, done, total, speed);
+        long written = Fetcher.fetch(url, Net.UA_ANDROID, job.referer, job.cookie,
+                new Fetcher.Head() {
+                    public void onResponse(int code, String contentType, long length,
+                                           java.util.Map<String, String> h) {
+                        String servedMedia = h.get("x-media-url");
+                        if (servedMedia != null) job.mediaUrl = servedMedia;
+                        String servedRef = h.get("x-media-referer");
+                        if (servedRef != null) job.mediaReferer = servedRef;
+                        job.total = length;
+                        String served = parseFileName(h.get("content-disposition"));
+                        if (served != null && served.length() > 0) job.title = served;
+                        if (contentType != null && contentType.startsWith("video/")) {
+                            job.mime = contentType.split(";")[0];
+                        }
                     }
-                    return !job.cancelled;
-                }
-            });
-            out.close();
-            out = null;
+                },
+                new Fetcher.Output() {
+                    public OutputStream open(long offset) throws IOException {
+                        if (!created[0]) {
+                            createEntry(job);
+                            created[0] = true;
+                        }
+                        return openOutput(job, offset > 0);
+                    }
+                },
+                new Fetcher.Progress() {
+                    public boolean onBytes(long done, long total) {
+                        job.done = done;
+                        long now = SystemClock.elapsedRealtime();
+                        // one update a second is plenty on screen and much lighter on the battery
+                        if (now - lastEmit[0] > 1000) {
+                            lastEmit[0] = now;
+                            long elapsed = Math.max(1, now - started[0]);
+                            long speed = done * 1000 / elapsed;
+                            int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                            emitProgress(job, pct, done, total, speed);
+                            updateNotification(job, pct, done, total, speed);
+                        }
+                        return !job.cancelled;
+                    }
+                });
 
-            if (Build.VERSION.SDK_INT >= 29 && job.uri != null) {
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.Video.Media.IS_PENDING, 0);
-                cr.update(job.uri, done, null, null);
-            } else if (job.file != null) {
-                MediaScannerConnection.scanFile(this, new String[]{job.file.getAbsolutePath()}, new String[]{job.mime}, null);
-            }
-        } finally {
-            try {
-                if (in != null) in.close();
-            } catch (Exception ignored) {
-            }
-            try {
-                if (out != null) out.close();
-            } catch (Exception ignored) {
-            }
-            if (c != null) c.disconnect();
+        job.done = written;
+        finishEntry(job);
+    }
+
+    /** Creates the gallery row (or the file on old Android) before the first byte. */
+    private void createEntry(Job job) throws IOException {
+        ContentResolver cr = getContentResolver();
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Video.Media.DISPLAY_NAME, fileName(job));
+            cv.put(MediaStore.Video.Media.MIME_TYPE, job.mime);
+            cv.put(MediaStore.Video.Media.RELATIVE_PATH, relativePath(folderKey(this)));
+            cv.put(MediaStore.Video.Media.IS_PENDING, 1);
+            job.uri = cr.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
+            if (job.uri == null) throw new IOException("media_store_insert_failed");
+        } else {
+            File dir = Environment.getExternalStoragePublicDirectory(relativePath(folderKey(this)));
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("mkdir_failed");
+            job.file = new File(dir, fileName(job));
+        }
+    }
+
+    /** Opens the destination for writing; a resumed download appends to what is there. */
+    private OutputStream openOutput(Job job, boolean append) throws IOException {
+        if (Build.VERSION.SDK_INT >= 29 && job.uri != null) {
+            return getContentResolver().openOutputStream(job.uri, append ? "wa" : "w");
+        }
+        if (job.file != null) return new FileOutputStream(job.file, append);
+        throw new IOException("no_output");
+    }
+
+    /** Publishes the finished file to the gallery. */
+    private void finishEntry(Job job) {
+        ContentResolver cr = getContentResolver();
+        if (Build.VERSION.SDK_INT >= 29 && job.uri != null) {
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Video.Media.IS_PENDING, 0);
+            cr.update(job.uri, done, null, null);
+        } else if (job.file != null) {
+            MediaScannerConnection.scanFile(this, new String[]{job.file.getAbsolutePath()},
+                    new String[]{job.mime}, null);
         }
     }
 

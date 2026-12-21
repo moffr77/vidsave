@@ -102,20 +102,59 @@
     } catch (e) {}
   }
 
-  /** Pull the first real URL out of share text, a pasted sentence, or a bare link. */
-  function extractUrl(text) {
+  /** Every real URL in share text, a pasted sentence, or a bare link. */
+  function extractUrls(text) {
     var t = String(text || '').trim();
-    if (!t) return '';
-    var m = t.match(/https?:\/\/[^\s"'<>()\[\]]+/i);
-    if (!m) {
+    if (!t) return [];
+    var out = [];
+    // A single-line box glues pasted links together ("...3632https://..."), so a
+    // link also ends where the next one starts.
+    var found = t.match(/https?:\/\/(?:(?!https?:\/\/)[^\s"'<>()\[\]])+/gi) || [];
+    found.forEach(function (raw) {
+      var url = raw.replace(/[.,;:!?،؛»«)\]}]+$/g, '');
+      if (url && out.indexOf(url) < 0) out.push(url);
+    });
+    if (!out.length) {
       // a bare domain typed by hand, e.g. vm.tiktok.com/ZSGmtfrSM/
       var d = t.match(/(?:^|\s)((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s"'<>]+)/i);
-      if (!d) return '';
-      return 'https://' + d[1];
+      if (d) out.push('https://' + d[1].replace(/[.,;:!?،؛»«)\]}]+$/g, ''));
     }
-    var url = m[0].replace(/[.,;:!?،؛»«)\]}]+$/g, '');
-    return url;
+    return out;
   }
+
+  function extractUrl(text) {
+    var list = extractUrls(text);
+    return list.length ? list[0] : '';
+  }
+
+  /* The clipboard card: one tap from a copied link to a download. */
+  var clipLink = '';
+  var CLIP_SEEN = 'clipSeen';
+
+  function clipSeen(url) {
+    try { return localStorage.getItem(CLIP_SEEN) === url; } catch (e) { return false; }
+  }
+
+  function markClipSeen(url) {
+    try { localStorage.setItem(CLIP_SEEN, url); } catch (e) {}
+  }
+
+  function hideClipCard() {
+    var c = $('clipCard');
+    if (c) c.classList.add('hidden');
+  }
+
+  window.onClipboard = function (text) {
+    var url = extractUrl(text);
+    if (!url) return;
+    if (url === clipLink) return;
+    if (clipSeen(url)) return;
+    if (url === $('link').value) return;
+    clipLink = url;
+    var site = siteTitle(url).replace('فيديو ', '');
+    $('clipSite').textContent = site + ' — تحبه ينزل؟';
+    $('clipCard').classList.remove('hidden');
+  };
 
   var RETRY_DELAY_MS = 1200;
   var ATTEMPT_TIMEOUT_MS = 20000;
@@ -192,12 +231,22 @@
     row.state = 'failed';
     delete state.downloads[id];
     renderActive();
+    if (row.link) {
+      var failedEntry = {
+        id: row.id, title: siteTitle(row.link), uri: '', mime: 'video/mp4', name: '',
+        bytes: 0, link: row.link, failed: true, at: Date.now()
+      };
+      try { N.addHistory(JSON.stringify(failedEntry)); } catch (e) {}
+      state.history.unshift(failedEntry);
+      renderHistory();
+    }
     try {
       N.openBrowser(row.link);
       toast('بنكمّل التنزيل من المتصفح');
     } catch (e) {
       toast('مش قادر أفتح اللينك ده، جرّب لينك تاني');
     }
+    rowFinished();
   }
 
   /** One tap: start streaming right away, no preview step. */
@@ -205,21 +254,85 @@
     return /tiktok\.com|instagram\.com/i.test(url || '');
   }
 
-  function startFast(urlOverride) {
-    var raw = urlOverride || $('link').value || '';
-    var url = extractUrl(raw);
-    if (!url) { toast('الصق لينك الفيديو'); return; }
-    for (var rk in state.downloads) {
-      var running = state.downloads[rk];
-      if (running.state === 'running' && running.link === url) {
-        toast('الفيديو ده بينزل خلاص');
-        return;
+  /* One notification for a whole batch, not one per video. */
+  var batch = { active: false, done: 0 };
+
+  function finishBatchIfDone() {
+    if (!batch.active) return;
+    if (queue.length) return;
+    for (var k in state.downloads) {
+      if (state.downloads[k].state === 'running') return;
+    }
+    batch.active = false;
+    try { N.notifyBatch(batch.done); } catch (e) {}
+  }
+
+  /* Downloads run one at a time, in the order they were given: one row, one file,
+     and the phone's browser sniffer only ever has one page open at a time. */
+  var queue = [];
+
+  function queueHas(url) {
+    if (queue.indexOf(url) >= 0) return true;
+    for (var k in state.downloads) {
+      var r = state.downloads[k];
+      if (r.state === 'running' && r.link === url) return true;
+    }
+    return false;
+  }
+
+  function rowFinished() {
+    pumpQueue();
+    finishBatchIfDone();
+  }
+
+  function runningCount() {
+    var n = 0;
+    for (var k in state.downloads) {
+      if (state.downloads[k].state === 'running') n++;
+    }
+    return n;
+  }
+
+  function pumpQueue() {
+    var limit = state.settings.parallel === 2 ? 2 : 1;
+    while (queue.length && runningCount() < limit) {
+      // the browser sniffer only ever has one page open
+      if (isCaptureSite(queue[0]) && runningCount() > 0) break;
+      var next = queue.shift();
+      try {
+        startOne(next);
+      } catch (e) {
+        setTimeout(pumpQueue, 200);
+        break;
       }
     }
-    $('link').value = url;
-    $('result').classList.add('hidden');
-    if (looksInstagram(url)) $('igHint').classList.remove('hidden');
+  }
 
+  /** One tap: take every link in the box and start them in order. */
+  function startFast(textOverride) {
+    var raw = textOverride || $('link').value || '';
+    var urls = extractUrls(raw);
+    if (!urls.length) { toast('الصق لينك الفيديو'); return; }
+    var fresh = urls.filter(function (u) { return !queueHas(u); });
+    if (!fresh.length) { toast('الفيديو ده بينزل خلاص'); return; }
+    $('link').value = fresh[0];
+    $('result').classList.add('hidden');
+    if (looksInstagram(fresh[0])) $('igHint').classList.remove('hidden');
+    if (fresh.length > 20) fresh = fresh.slice(0, 20);
+    if (fresh.length > 1 && !batch.active) {
+      batch.active = true;
+      batch.done = 0;
+      try { N.setBatch(true); } catch (e) {}
+    }
+    queue = queue.concat(fresh);
+    if (fresh.length > 1) toast(fresh.length + ' لينكات — بينزّلوا واحد ورا التاني');
+    pumpQueue();
+    setBusy(false);
+  }
+
+  function startOne(url) {
+    $('result').classList.add('hidden');
+    $('igHint').classList.toggle('hidden', !looksInstagram(url));
     // TikTok and Instagram refuse server networks, so the phone's own WebView
     // loads the page and we catch the media request it makes. Silent, no taps.
     if (isCaptureSite(url) && N.sniff) {
@@ -343,10 +456,18 @@
       return;
     }
     state.result = data;
-    state.picked = 0;
+    state.picked = pickDefaultQuality((data.items || []).length);
     renderResult();
     if (looksInstagram(url)) $('igHint').classList.add('hidden');
   };
+
+  function pickDefaultQuality(count) {
+    if (!count) return 0;
+    var q = state.settings.quality || 'high';
+    if (q === 'low') return count - 1;
+    if (q === 'mid') return Math.floor(count / 2);
+    return 0;
+  }
 
   function renderResult() {
     var d = state.result;
@@ -417,6 +538,25 @@
     }
   }
 
+  /* Speed over the last five seconds, not the last chunk: a burst on one chunk
+     used to make the time-left estimate jump around. */
+  function averageSpeed(j) {
+    var s = j.samples;
+    if (!s || s.length < 2) return 0;
+    var first = s[0];
+    var last = s[s.length - 1];
+    var secs = (last.t - first.t) / 1000;
+    if (secs <= 0.3) return 0;
+    return Math.max(0, Math.round((last.b - first.b) / secs));
+  }
+
+  function addSample(row, bytes) {
+    var now = Date.now();
+    if (!row.samples) row.samples = [];
+    row.samples.push({ t: now, b: bytes });
+    while (row.samples.length > 2 && now - row.samples[0].t > 5000) row.samples.shift();
+  }
+
   function renderActive() {
     var ids = Object.keys(state.downloads).filter(function (k) {
       return state.downloads[k].state === 'running';
@@ -432,12 +572,19 @@
       var started = j.pct >= 0;
       var pct = started ? ar(j.pct) + '%' : 'بيبدأ…';
       var sizeTxt = j.total ? human(j.bytes) + ' / ' + human(j.total) : human(j.bytes);
-      var speedTxt = j.speed ? human(j.speed) + '/ث' : '';
+      var avg = averageSpeed(j) || j.speed || 0;
+      var speedTxt = avg > 0 ? human(avg) + '/ث' : '';
+      var etaTxt = '';
+      if (avg > 0 && j.total > 0 && j.bytes < j.total) {
+        var secs = Math.round((j.total - j.bytes) / avg);
+        if (secs >= 1) etaTxt = 'باقي ' + (secs < 60 ? secs + ' ث' : Math.round(secs / 60) + ' د');
+      }
+      var rightTxt = [speedTxt, etaTxt].filter(function (x) { return x; }).join(' · ');
       el.innerHTML =
         '<div class="itemhead"><span class="spin"></span><b>' + escapeHtml(j.title) + '</b>' +
         '<span class="muted nowrap">' + pct + '</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, j.pct)) + '%"></i></div>' +
-        ((sizeTxt || speedTxt) ? '<div class="meta"><span>' + sizeTxt + '</span><span>' + speedTxt + '</span></div>' : '') +
+        ((sizeTxt || rightTxt) ? '<div class="meta"><span>' + sizeTxt + '</span><span>' + rightTxt + '</span></div>' : '') +
         '<div class="actions"><button class="btn mini ghost" data-cancel="' + id + '">' +
         '<svg class="ic"><use href="#i-close"/></svg><span>إلغاء</span></button></div>';
       wrap.appendChild(el);
@@ -448,6 +595,7 @@
         try { N.cancel(id); } catch (e) {}
         delete state.downloads[id];
         renderActive();
+        rowFinished();
       };
     });
   }
@@ -461,6 +609,15 @@
     cur.bytes = j.bytes || cur.bytes;
     cur.total = j.total || cur.total;
     cur.speed = j.speed || 0;
+    if (j.state !== 'done' && j.state !== 'error' && j.bytes) addSample(cur, j.bytes);
+    if (j.state === 'running' && j.total && tooBig(j.total)) {
+      try { N.cancel(j.id); } catch (e) {}
+      delete state.downloads[j.id];
+      renderActive();
+      toast('الفيديو أكبر من الحد اللي ظبطته (' + SIZE_LIMITS[maxBytes()] + ')');
+      rowFinished();
+      return;
+    }
     cur.state = j.state || cur.state;
     state.downloads[j.id] = cur;
 
@@ -468,9 +625,11 @@
       clearWatchdog(j.id);
       delete state.downloads[j.id];
       renderActive();
-      var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');      var entry = {
+      var title = (j.name || cur.title || 'فيديو').replace(/\.[a-z0-9]{2,4}$/i, '');
+      var entry = {
         id: j.id, title: title, uri: j.uri, mime: j.mime || 'video/mp4',
-        name: j.name || '', at: Date.now()
+        name: j.name || '', bytes: j.total || cur.total || j.bytes || 0,
+        link: cur.link || '', at: Date.now()
       };
       try { N.addHistory(JSON.stringify(entry)); } catch (e) {}
       state.history.unshift(entry);
@@ -479,7 +638,9 @@
         cachePut(cur.link, { url: j.mediaUrl, referer: j.mediaReferer || '', name: j.name || title });
       }
       if (cur.link && looksInstagram(cur.link)) $('igHint').classList.add('hidden');
-      toast('تم الحفظ في الاستوديو ✓');
+      if (batch.active) batch.done++;
+      toast(batch.active ? 'تم ✓ — بينزّل اللي بعده' : 'تم الحفظ في الاستوديو ✓');
+      rowFinished();
     } else if (j.state === 'error') {
       var link = cur.link || '';
       var err = String(j.error || '');
@@ -502,6 +663,16 @@
         toast('اللينك ده مش بيسمح بالتنزيل — افتح الفيديو وانسخ اللينك الكامل');
       }
       if (link && looksInstagram(link)) $('igHint').classList.remove('hidden');
+      if (link) {
+        var failedEntry = {
+          id: j.id, title: siteTitle(link), uri: '', mime: 'video/mp4', name: '',
+          bytes: 0, link: link, failed: true, at: Date.now()
+        };
+        try { N.addHistory(JSON.stringify(failedEntry)); } catch (e) {}
+        state.history.unshift(failedEntry);
+        renderHistory();
+      }
+      rowFinished();
     } else {
       renderActive();
     }
@@ -537,32 +708,58 @@
     var list = state.history || [];
     $('histEmpty').classList.toggle('hidden', list.length > 0);
     $('btnClearHistory').classList.toggle('hidden', list.length === 0);
+    var failedCount = list.filter(function (h) { return h.failed; }).length;
+    $('btnClearFailed').classList.toggle('hidden', failedCount === 0);
+    $('btnOpenFolder').classList.toggle('hidden', list.length === 0 || failedCount === list.length);
     list.forEach(function (h) {
       var el = document.createElement('div');
       el.className = 'item';
+      var failed = h.failed === true;
       el.innerHTML =
         '<div class="itemhead"><b>' + escapeHtml(h.title) + '</b></div>' +
-        '<div class="sub">' + whenText(h.at) + '</div>' +
+        '<div class="sub">' + whenText(h.at) +
+        (h.bytes ? ' · ' + human(h.bytes) : (failed ? ' · لسه ما نزّلش' : '')) + '</div>' +
         '<div class="actions">' +
-        '<button class="btn mini gold" data-open="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-play"/></svg><span>فتح</span></button>' +
-        '<button class="btn mini ghost" data-share="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-share"/></svg><span>مشاركة</span></button>' +
-        '<button class="btn mini ghost" data-del="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-trash"/></svg><span>حذف</span></button>' +
+        (failed
+          ? '<button class="btn mini gold" data-retry="' + escapeHtml(h.link) + '"><svg class="ic"><use href="#i-bolt"/></svg><span>جرّب تاني</span></button>'
+          : '<button class="btn mini gold" data-open="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-play"/></svg><span>فتح</span></button>') +
+        (!failed && h.link ? '<button class="btn mini ghost" data-copy="' + escapeHtml(h.link) + '"><svg class="ic"><use href="#i-link"/></svg><span>اللينك</span></button>' : '') +
+        (!failed ? '<button class="btn mini ghost" data-share="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-share"/></svg><span>مشاركة</span></button>' : '') +
+        '<button class="btn mini ghost" data-del="' + escapeHtml(h.uri || h.id) + '"><svg class="ic"><use href="#i-trash"/></svg><span>حذف</span></button>' +
         '</div>';
       wrap.appendChild(el);
     });
     Array.prototype.forEach.call(wrap.querySelectorAll('[data-open]'), function (b) {
       b.onclick = function () { try { N.openUri(b.getAttribute('data-open'), 'video/*'); } catch (e) {} };
     });
+    Array.prototype.forEach.call(wrap.querySelectorAll('[data-copy]'), function (b) {
+      b.onclick = function () {
+        try { N.copy(b.getAttribute('data-copy')); } catch (e) {}
+      };
+    });
     Array.prototype.forEach.call(wrap.querySelectorAll('[data-share]'), function (b) {
       b.onclick = function () { try { N.shareUri(b.getAttribute('data-share'), 'video/*'); } catch (e) {} };
     });
     Array.prototype.forEach.call(wrap.querySelectorAll('[data-del]'), function (b) {
       b.onclick = function () {
-        var uri = b.getAttribute('data-del');
-        try { N.removeHistory(uri); } catch (e) {}
-        state.history = state.history.filter(function (h) { return h.uri !== uri; });
+        var key = b.getAttribute('data-del');
+        var gone = state.history.filter(function (h) { return (h.uri || h.id) === key; })[0];
+        try { N.removeHistory(gone && gone.uri ? gone.uri : key); } catch (e) {}
+        state.history = state.history.filter(function (h) { return (h.uri || h.id) !== key; });
         renderHistory();
-        toast('اتشال من السجل (الملف لسه في الاستوديو)');
+        toast(gone && gone.failed ? 'اتشال من السجل' : 'اتشال من السجل (الملف لسه في الاستوديو)');
+      };
+    });
+    Array.prototype.forEach.call(wrap.querySelectorAll('[data-retry]'), function (b) {
+      b.onclick = function () {
+        var link = b.getAttribute('data-retry');
+        var gone = state.history.filter(function (h) { return h.failed && h.link === link; })[0];
+        if (gone) {
+          try { N.removeHistory(gone.uri || gone.id); } catch (e) {}
+          state.history = state.history.filter(function (h) { return h !== gone; });
+          renderHistory();
+        }
+        startFast(link);
       };
     });
   }
@@ -653,10 +850,102 @@
     $('btnThemeLight').classList.toggle('on', light);
   }
 
+  function setQuality(q) {
+    state.settings.quality = q;
+    $('qualityHint').textContent = q === 'low' ? 'أقل جودة متاحة'
+      : (q === 'mid' ? 'جودة متوسطة' : 'أعلى جودة متاحة');
+    $('btnQHigh').classList.toggle('on', q === 'high');
+    $('btnQMid').classList.toggle('on', q === 'mid');
+    $('btnQLow').classList.toggle('on', q === 'low');
+    try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
+  }
+
+  var SIZE_LIMITS = { 0: 'بلا حد', 52428800: '50 م.ب', 104857600: '100 م.ب', 524288000: '500 م.ب' };
+
+  function maxBytes() {
+    var v = Number(state.settings.maxBytes) || 0;
+    return v;
+  }
+
+  function tooBig(total) {
+    var limit = maxBytes();
+    return limit > 0 && total > limit;
+  }
+
+  function setMaxSize(bytes) {
+    state.settings.maxBytes = Number(bytes) || 0;
+    $('sizeHint').textContent = SIZE_LIMITS[state.settings.maxBytes] || 'بلا حد';
+    ['btnSizeOff', 'btnSize50', 'btnSize100', 'btnSize500'].forEach(function (id, i) {
+      var v = [0, 52428800, 104857600, 524288000][i];
+      $(id).classList.toggle('on', maxBytes() === v);
+    });
+    try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
+  }
+
+  function setParallel(n) {
+    state.settings.parallel = n === 2 ? 2 : 1;
+    $('parallelHint').textContent = state.settings.parallel === 2 ? 'اتنين مع بعض' : 'واحد ورا التاني';
+    $('btnP1').classList.toggle('on', state.settings.parallel === 1);
+    $('btnP2').classList.toggle('on', state.settings.parallel === 2);
+    try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
+    pumpQueue();
+  }
+
   function setTheme(theme) {
     state.settings.theme = theme;
     applyTheme();
     try { N.setSettings(JSON.stringify(state.settings)); } catch (e) {}
+  }
+
+  var FOLDER_LABEL = {
+    movies_folder: 'الاستوديو ← أفلام ← فيديوهاتي',
+    movies_root: 'الاستوديو ← أفلام',
+    downloads: 'التنزيلات ← فيديوهاتي'
+  };
+
+  function applyFolder(key) {
+    state.info.folderKey = key;
+    try { N.setFolder(key); } catch (e) {}
+    $('savePath').textContent = FOLDER_LABEL[key] || FOLDER_LABEL.movies_folder;
+    $('btnFolderMain').classList.toggle('on', key === 'movies_folder');
+    $('btnFolderRoot').classList.toggle('on', key === 'movies_root');
+    $('btnFolderDown').classList.toggle('on', key === 'downloads');
+  }
+
+  /* Version check: reads one small text file from the project's public repo.
+     No new permission, no external page, nothing leaves the phone. */
+  var VERSION_URL = 'https://raw.githubusercontent.com/moffr77/vidsave/main/VERSION';
+
+  function newerThan(current, latest) {
+    var a = String(current || '').split('.').map(Number);
+    var b = String(latest || '').split('.').map(Number);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+      var x = a[i] || 0, y = b[i] || 0;
+      if (y > x) return true;
+      if (y < x) return false;
+    }
+    return false;
+  }
+
+  function checkUpdate() {
+    var line = $('updateLine');
+    var here = (state.info && state.info.version) || '';
+    if (!line) return;
+    try {
+      fetch(VERSION_URL, { cache: 'no-store' }).then(function (r) {
+        return r.text();
+      }).then(function (txt) {
+        var latest = String(txt || '').trim().split('\n')[0].trim();
+        if (!latest || !/^[0-9.]+$/.test(latest)) { line.textContent = 'نسخة ' + ar(here); return; }
+        line.textContent = newerThan(here, latest)
+          ? 'فيه نسخة أحدث: ' + latest + ' — التطبيق بيحدّث نفسه من نفس اللينك'
+          : 'أحدث نسخة — ' + ar(latest);
+      }).catch(function () {
+        line.textContent = 'نسخة ' + ar(here);
+      });
+    } catch (e) {
+      line.textContent = 'نسخة ' + ar(here);
+    }
   }
 
   function renderAbout() {
@@ -671,6 +960,18 @@
 
   function bind() {
     $('btnGo').onclick = function () { startFast(); };
+    $('btnClipGo').onclick = function () {
+      var url = clipLink;
+      hideClipCard();
+      if (!url) return;
+      markClipSeen(url);
+      $('link').value = url;
+      startFast(url);
+    };
+    $('btnClipNo').onclick = function () {
+      if (clipLink) markClipSeen(clipLink);
+      hideClipCard();
+    };
     $('btnOther').onclick = function () { go(); };
     $('link').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); startFast(); }
@@ -710,8 +1011,33 @@
       if (e.target === $('settingsSheet')) $('settingsSheet').classList.add('hidden');
     };
     $('btnCloseSettings').onclick = function () { $('settingsSheet').classList.add('hidden'); };
+    $('btnQHigh').onclick = function () { setQuality('high'); };
+    $('btnQMid').onclick = function () { setQuality('mid'); };
+    $('btnQLow').onclick = function () { setQuality('low'); };
+    $('btnSizeOff').onclick = function () { setMaxSize(0); };
+    $('btnSize50').onclick = function () { setMaxSize(52428800); };
+    $('btnSize100').onclick = function () { setMaxSize(104857600); };
+    $('btnSize500').onclick = function () { setMaxSize(524288000); };
+    $('btnP1').onclick = function () { setParallel(1); };
+    $('btnP2').onclick = function () { setParallel(2); };
+    $('btnFolderMain').onclick = function () { applyFolder('movies_folder'); };
+    $('btnFolderRoot').onclick = function () { applyFolder('movies_root'); };
+    $('btnFolderDown').onclick = function () { applyFolder('downloads'); };
     $('btnThemeDark').onclick = function () { setTheme('dark'); };
     $('btnThemeLight').onclick = function () { setTheme('light'); };
+    $('btnOpenFolder').onclick = function () {
+      try { N.openFolder(); } catch (e) {}
+    };
+    $('btnClearFailed').onclick = function () {
+      var keep = state.history.filter(function (h) { return !h.failed; });
+      var dropped = state.history.filter(function (h) { return h.failed; });
+      state.history = keep;
+      dropped.forEach(function (h) {
+        try { N.removeHistory(h.uri || h.id); } catch (e) {}
+      });
+      renderHistory();
+      toast('اتمسح اللي فشل');
+    };
     $('btnClearHistory').onclick = function () {
       try { N.clearHistory(); } catch (e) {}
       state.history = [];
@@ -729,9 +1055,11 @@
     renderAbout();
     try { state.history = JSON.parse(N.history ? N.history() : '[]') || []; } catch (e) { state.history = []; }
     renderHistory();
-    if (state.info.folder) {
-      $('savePath').textContent = 'الاستوديو ← أفلام ← ' + state.info.folder;
-    }
+    applyFolder(state.info.folderKey || 'movies_folder');
+    checkUpdate();
+    setQuality(state.settings.quality || 'high');
+    setMaxSize(state.settings.maxBytes || 0);
+    setParallel(state.settings.parallel === 2 ? 2 : 1);
   }
 
   /* The shell must never go dead: if anything in boot throws, keep the button alive. */

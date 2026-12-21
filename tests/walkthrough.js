@@ -5,7 +5,7 @@ const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const path = require('path');
 
-const WWW = require('path').join(__dirname, '..', 'app', 'assets', 'www');
+const WWW = '/home/sandbox/vidsave/app/assets/www';
 const OUT = '/downloads/ui/walk';
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -136,6 +136,28 @@ window.Native = {
   // 9. empty history state
   await page.evaluate(() => window.onHistory('[]'));
   await shot('13-empty-history');
+
+  // 10. several links at once: one row now, the rest queue up
+  await page.reload({ waitUntil: 'load' });
+  await new Promise((r) => setTimeout(r, 500));
+  await page.evaluate(() => window.onHistory('[]'));
+  await page.evaluate(() => {
+    document.getElementById('link').value =
+      'https://x.com/a/status/1600649710662213632\nhttps://www.facebook.com/reel/10155529876156509\nhttps://x.com/b/status/1600649710662213634';
+  });
+  await page.click('#btnGo');
+  await shot('14-batch-start');
+  const batchJob = await page.evaluate(() => window.__last);
+  await page.evaluate((id) => window.onDownload(JSON.stringify({
+    id, state: 'running', pct: 35, bytes: 1800000, total: 5076682, speed: 420000,
+  })), batchJob.id);
+  await shot('15-batch-eta');
+  await page.evaluate((id) => window.onDownload(JSON.stringify({
+    id, state: 'done', pct: 100, bytes: 5076682, total: 5076682,
+    uri: 'content://media/external/video/media/51',
+    name: 'فيديو إكس 1600649710662213632.mp4', mime: 'video/mp4',
+  })), batchJob.id);
+  await shot('16-batch-second');
 
   const dom = await page.evaluate(() => ({
     buttons: [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()),
