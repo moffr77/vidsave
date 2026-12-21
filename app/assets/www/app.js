@@ -392,6 +392,11 @@
     setBusy(false);
   }
 
+  /* While the hidden browser is looking for the media, the native side starts the
+     download itself and reports progress under its own id: that first event is
+     adopted. Any other unknown id is ignored. */
+  var sniffPending = false;
+
   /* Two downloads starting in the same millisecond used to get the same id, and
      the second row silently replaced the first. */
   var idSeq = 0;
@@ -413,7 +418,8 @@
         state: 'running', link: url, tries: 1, detail: '', mode: 'sniff'
       };
       renderActive();
-      try { N.sniff(url); } catch (e) { onSniffFailed(url); return; }
+      sniffPending = true;
+      try { N.sniff(url); } catch (e) { sniffPending = false; onSniffFailed(url); return; }
       setBusy(false);
       return;
     }
@@ -674,6 +680,14 @@
   window.onDownload = function (json) {
     var j;
     try { j = JSON.parse(json); } catch (e) { return; }
+    var known = !!state.downloads[j.id];
+    if (!known && j.state === 'running') {
+      // adopt the native job the sniffer just started; ignore anything else
+      if (!sniffPending) return;
+      sniffPending = false;
+    } else if (!known && j.state !== 'done') {
+      return;
+    }
     var cur = state.downloads[j.id] || { title: j.name || 'فيديو' };
     var wasRunning = cur.state === 'running';
     cur.pct = j.pct != null ? j.pct : cur.pct;
@@ -704,6 +718,7 @@
       };
       try { N.addHistory(JSON.stringify(entry)); } catch (e) {}
       state.history.unshift(entry);
+      state.history = state.history.slice(0, 60);
       renderHistory();
       if (cur.link && j.mediaUrl) {
         cachePut(cur.link, { url: j.mediaUrl, referer: j.mediaReferer || '', name: j.name || title });
@@ -872,6 +887,7 @@
 
   /** The hidden browser could not catch anything: fall back to the server path, silently. */
   window.onSniffFailed = function (link) {
+    sniffPending = false;
     var row = waitingSniffRow(link);
     if (row) {
       row.mode = 'server';
@@ -1204,6 +1220,16 @@
       } catch (_) {}
     }
   }
+
+  /* Whatever happens in the page, the shell stays alive and says something. */
+  window.onerror = function () {
+    try {
+      var b = document.getElementById('btnGo');
+      if (b) { b.disabled = false; var sp = b.querySelector('span'); if (sp) sp.textContent = 'تحميل'; }
+      toast('حصلت مشكلة صغيرة — جرّب تاني');
+    } catch (e) {}
+    return true;
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', safeBoot);

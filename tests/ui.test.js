@@ -103,8 +103,14 @@ doc.querySelector('#rQuals .btn.primary').dispatchEvent(new window.Event('click'
 const picked = calls.filter(c => c[0] === 'download').pop();
 check('quality sheet: picked url downloaded', picked && picked[1].url === 'https://cdn.example/b.mp4', picked ? picked[1].url : 'none');
 
-// error mapping through the download event
-window.onDownload(JSON.stringify({ id: 'jx', state: 'error', error: '{"ok":false,"error":"instagram_needs_login"}' }));
+// error mapping through the download event (a real job first: an error for an id
+// the page never started is ignored on purpose)
+doc.getElementById('link').value = 'https://www.instagram.com/reel/CDUMkliABpa/';
+doc.getElementById('btnGo').dispatchEvent(new window.Event('click', { bubbles: true }));
+const igJob = calls.filter(c => c[0] === 'download').pop();
+window.onDownload(JSON.stringify({
+  id: igJob ? igJob[1].id : 'jx', state: 'error', error: '{"ok":false,"error":"instagram_needs_login"}',
+}));
 check('error: instagram hint on failed download', !doc.getElementById('igHint').classList.contains('hidden'));
 
 // history actions
