@@ -206,6 +206,9 @@
 
   var RETRY_DELAY_MS = 1200;
   var ATTEMPT_TIMEOUT_MS = 20000;
+  /* The hidden browser can go quiet: the page loads but the video request never
+     shows up. Without this the row would spin with no end. */
+  var SNIFF_TIMEOUT_MS = 25000;
 
   function setRowDetail(id, text) {
     var row = state.downloads[id];
@@ -465,10 +468,16 @@
     // loads the page and we catch the media request it makes. Silent, no taps.
     if (isCaptureSite(url) && N.sniff) {
       var sid = newId('s');
-      state.downloads[sid] = {
+      var srow = {
         id: sid, title: siteTitle(url), pct: -1, bytes: 0, total: 0, speed: 0,
         state: 'running', link: url, tries: 1, detail: '', mode: 'sniff'
       };
+      srow.startedAt = Date.now();
+      srow.watchdog = setTimeout(function () {
+        var cur = state.downloads[sid];
+        if (cur && cur.state === 'running' && cur.mode === 'sniff') onSniffFailed(url);
+      }, SNIFF_TIMEOUT_MS);
+      state.downloads[sid] = srow;
       renderActive();
       sniffPending = true;
       try { N.sniff(url); } catch (e) { sniffPending = false; onSniffFailed(url); return; }
@@ -750,6 +759,9 @@
       // adopt the native job the sniffer just started; ignore anything else
       if (!sniffPending) return;
       sniffPending = false;
+      for (var sk in state.downloads) {
+        if (state.downloads[sk].mode === 'sniff') clearWatchdog(sk);
+      }
     } else if (!known && j.state !== 'done') {
       return;
     }
@@ -875,7 +887,7 @@
       emptyHint.textContent = 'أول ما فيديو يخلص هتلاقيه هنا';
     } else {
       emptyTitle.textContent = 'لسه مفيش فيديوهات';
-      emptyHint.textContent = 'الصق لينك في الخانة اللي فوق واضغط تحميل';
+      emptyHint.textContent = 'الصق لينك فوق واضغط تحميل، أو ابعت اللينك من أي تطبيق هنا';
     }
     $('btnClearHistory').classList.toggle('hidden', list.length === 0);
     var failedCount = list.filter(function (h) { return h.failed; }).length;

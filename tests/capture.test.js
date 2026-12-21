@@ -27,17 +27,22 @@ function make() {
     removeHistory() {}, clearHistory() {}, getSettings() { return '{"theme":"dark"}'; },
     setSettings() {}, appInfo() { return '{"version":"1.3"}'; }, toast() {},
   };
+  const timers = [];
+  const realSetTimeout = w.setTimeout.bind(w);
+  w.setTimeout = (fn, ms) => { timers.push(ms); return realSetTimeout(fn, ms); };
   w.eval(js);
-  return { w, calls, doc: w.document };
+  return { w, calls, timers, doc: w.document };
 }
 
 // 1. his exact link goes to the silent capture, not the server
-let { w, calls, doc } = make();
+let { w, calls, timers, doc } = make();
 doc.getElementById('link').value = 'ور عبر https://vm.tiktok.com/ZSGmtfrSM/';
 doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('tiktok: silent capture started', calls.some(c => c[0] === 'sniff' && c[1].includes('vm.tiktok.com')), JSON.stringify(calls));
 check('tiktok: no server request yet', !calls.some(c => c[0] === 'download'));
 check('tiktok: progress row shown immediately', !doc.getElementById('activeWrap').classList.contains('hidden'));
+check('tiktok: the silent capture has a deadline of its own',
+  timers.indexOf(25000) >= 0, 'timers=' + timers.join(','));
 
 // 2. capture succeeded -> the native download row takes over
 w.onSniffed('https://v16-webapp-prime.us.tiktok.com/video/tos/x.mp4', 'https://www.tiktok.com/@ali_alabdallh/video/7719951480354295060');
