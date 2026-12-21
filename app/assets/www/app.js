@@ -304,7 +304,9 @@
   function showDoneCard(entry) {
     lastDone = entry;
     if (!entry || !entry.uri) return;
-    $('doneTitle').textContent = 'تم حفظ ' + (entry.title || 'الفيديو');
+    // a friendly line: the site name, without the long id
+    var friendly = String(entry.title || 'الفيديو').replace(/\s*\d{6,}\s*$/, '').trim();
+    $('doneTitle').textContent = 'تم حفظ ' + (friendly || 'الفيديو');
     $('doneHint').textContent = 'في الاستوديو' + (entry.bytes ? ' · ' + human(entry.bytes) : '');
     $('doneCard').classList.remove('hidden');
   }
