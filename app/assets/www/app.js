@@ -254,6 +254,65 @@
     return /tiktok\.com|instagram\.com/i.test(url || '');
   }
 
+  /* A list of links can wait for later, and a batch that was interrupted is
+     still there when the app opens again. */
+  var SAVED = 'savedQueue';
+
+  function savedQueue() {
+    try {
+      var raw = localStorage.getItem(SAVED);
+      var list = raw ? JSON.parse(raw) : [];
+      return Object.prototype.toString.call(list) === '[object Array]' ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function writeSavedQueue(list) {
+    try {
+      if (!list || !list.length) localStorage.removeItem(SAVED);
+      else localStorage.setItem(SAVED, JSON.stringify(list.slice(0, 40)));
+    } catch (e) {}
+    renderQueueCard();
+  }
+
+  function rememberForLater(url) {
+    var list = savedQueue().filter(function (u) { return u !== url; });
+    if (!url) return;
+    list.push(url);
+    writeSavedQueue(list);
+  }
+
+  function forgetFromLater(url) {
+    var list = savedQueue().filter(function (u) { return u !== url; });
+    writeSavedQueue(list);
+  }
+
+  function renderQueueCard() {
+    var list = savedQueue();
+    var card = $('queueCard');
+    if (!card) return;
+    // while something is downloading the list is the running batch, not a leftover
+    if (!list.length || batch.active || runningCount() > 0) { card.classList.add('hidden'); return; }
+    $('queueTitle').textContent = list.length === 1
+      ? 'في لينك مستني' : 'في ' + list.length + ' لينكات مستنية';
+    $('queueHint').textContent = 'تقدر تشغّلها دلوقتي أو تسيبها لبعدين.';
+    card.classList.remove('hidden');
+  }
+
+  /* The card that appears the moment a video is saved. */
+  var lastDone = null;
+
+  function showDoneCard(entry) {
+    lastDone = entry;
+    if (!entry || !entry.uri) return;
+    $('doneTitle').textContent = 'تم حفظ ' + (entry.title || 'الفيديو');
+    $('doneHint').textContent = 'في الاستوديو' + (entry.bytes ? ' · ' + human(entry.bytes) : '');
+    $('doneCard').classList.remove('hidden');
+  }
+
+  function hideDoneCard() {
+    $('doneCard').classList.add('hidden');
+  }
+
   /* One notification for a whole batch, not one per video. */
   var batch = { active: false, done: 0 };
 
@@ -265,6 +324,7 @@
     }
     batch.active = false;
     try { N.notifyBatch(batch.done); } catch (e) {}
+    writeSavedQueue([]);
   }
 
   /* Downloads run one at a time, in the order they were given: one row, one file,
@@ -299,6 +359,7 @@
       // the browser sniffer only ever has one page open
       if (isCaptureSite(queue[0]) && runningCount() > 0) break;
       var next = queue.shift();
+      writeSavedQueue(queue);
       try {
         startOne(next);
       } catch (e) {
@@ -325,9 +386,19 @@
       try { N.setBatch(true); } catch (e) {}
     }
     queue = queue.concat(fresh);
+    writeSavedQueue(queue);
     if (fresh.length > 1) toast(fresh.length + ' لينكات — بينزّلوا واحد ورا التاني');
     pumpQueue();
     setBusy(false);
+  }
+
+  /* Two downloads starting in the same millisecond used to get the same id, and
+     the second row silently replaced the first. */
+  var idSeq = 0;
+
+  function newId(prefix) {
+    idSeq++;
+    return prefix + Date.now() + '-' + idSeq;
   }
 
   function startOne(url) {
@@ -336,7 +407,7 @@
     // TikTok and Instagram refuse server networks, so the phone's own WebView
     // loads the page and we catch the media request it makes. Silent, no taps.
     if (isCaptureSite(url) && N.sniff) {
-      var sid = 's' + Date.now();
+      var sid = newId('s');
       state.downloads[sid] = {
         id: sid, title: siteTitle(url), pct: -1, bytes: 0, total: 0, speed: 0,
         state: 'running', link: url, tries: 1, detail: '', mode: 'sniff'
@@ -347,7 +418,7 @@
       return;
     }
 
-    var id = 'j' + Date.now();
+    var id = newId('j');
     var hit = cacheGet(url);
     if (hit) {
       state.downloads[id] = {
@@ -640,6 +711,7 @@
       if (cur.link && looksInstagram(cur.link)) $('igHint').classList.add('hidden');
       if (batch.active) batch.done++;
       toast(batch.active ? 'تم ✓ — بينزّل اللي بعده' : 'تم الحفظ في الاستوديو ✓');
+      showDoneCard(entry);
       rowFinished();
     } else if (j.state === 'error') {
       var link = cur.link || '';
@@ -705,8 +777,16 @@
   function renderHistory() {
     var wrap = $('history');
     wrap.innerHTML = '';
-    var list = state.history || [];
+    var all = state.history || [];
+    var filter = state.filter || 'all';
+    var list = all.filter(function (h) {
+      if (filter === 'done') return !h.failed;
+      if (filter === 'failed') return h.failed === true;
+      return true;
+    });
     $('histEmpty').classList.toggle('hidden', list.length > 0);
+    $('histEmpty').querySelector('b').textContent =
+      filter === 'failed' ? 'مفيش تحميلات فشلت' : (filter === 'done' ? 'لسه مفيش فيديو خلص' : 'لسه مفيش فيديوهات');
     $('btnClearHistory').classList.toggle('hidden', list.length === 0);
     var failedCount = list.filter(function (h) { return h.failed; }).length;
     $('btnClearFailed').classList.toggle('hidden', failedCount === 0);
@@ -848,6 +928,19 @@
     document.body.classList.toggle('dark', !light);
     $('btnThemeDark').classList.toggle('on', !light);
     $('btnThemeLight').classList.toggle('on', light);
+  }
+
+  function setFilter(f) {
+    state.filter = f;
+    $('btnFilterAll').classList.toggle('on', f === 'all');
+    $('btnFilterDone').classList.toggle('on', f === 'done');
+    $('btnFilterFailed').classList.toggle('on', f === 'failed');
+    renderHistory();
+  }
+
+  function updateSaveQueueButton() {
+    var urls = extractUrls($('link').value);
+    $('btnSaveQueue').classList.toggle('hidden', urls.length < 2);
   }
 
   function setQuality(q) {
@@ -1011,6 +1104,34 @@
       if (e.target === $('settingsSheet')) $('settingsSheet').classList.add('hidden');
     };
     $('btnCloseSettings').onclick = function () { $('settingsSheet').classList.add('hidden'); };
+    $('btnFilterAll').onclick = function () { setFilter('all'); };
+    $('btnFilterDone').onclick = function () { setFilter('done'); };
+    $('btnFilterFailed').onclick = function () { setFilter('failed'); };
+    $('btnRunQueue').onclick = function () {
+      var list = savedQueue();
+      if (!list.length) return;
+      writeSavedQueue([]);
+      startFast(list.join('\n'));
+    };
+    $('btnDropQueue').onclick = function () {
+      writeSavedQueue([]);
+      toast('اتمسحت القايمة');
+    };
+    $('btnSaveQueue').onclick = function () {
+      var urls = extractUrls($('link').value);
+      if (!urls.length) { toast('الصق اللينكات الأول'); return; }
+      urls.forEach(rememberForLater);
+      toast('استنّت ' + urls.length + ' لينكات');
+      updateSaveQueueButton();
+    };
+    $('btnDoneOpen').onclick = function () {
+      if (lastDone && lastDone.uri) { try { N.openUri(lastDone.uri, 'video/*'); } catch (e) {} }
+    };
+    $('btnDoneShare').onclick = function () {
+      if (lastDone && lastDone.uri) { try { N.shareUri(lastDone.uri, 'video/*'); } catch (e) {} }
+    };
+    $('btnDoneClose').onclick = hideDoneCard;
+    $('link').addEventListener('input', updateSaveQueueButton);
     $('btnQHigh').onclick = function () { setQuality('high'); };
     $('btnQMid').onclick = function () { setQuality('mid'); };
     $('btnQLow').onclick = function () { setQuality('low'); };
@@ -1048,7 +1169,9 @@
 
   function boot() {
     bind();
-    warmWorker();
+    // Nothing that touches the network runs before the first paint.
+    setTimeout(warmWorker, 400);
+    setTimeout(checkUpdate, 600);
     try { state.settings = JSON.parse(N.getSettings ? N.getSettings() : '{"theme":"dark"}'); } catch (e) {}
     applyTheme();
     try { state.info = JSON.parse(N.appInfo ? N.appInfo() : '{}'); } catch (e) { state.info = {}; }
@@ -1056,7 +1179,7 @@
     try { state.history = JSON.parse(N.history ? N.history() : '[]') || []; } catch (e) { state.history = []; }
     renderHistory();
     applyFolder(state.info.folderKey || 'movies_folder');
-    checkUpdate();
+    renderQueueCard();
     setQuality(state.settings.quality || 'high');
     setMaxSize(state.settings.maxBytes || 0);
     setParallel(state.settings.parallel === 2 ? 2 : 1);

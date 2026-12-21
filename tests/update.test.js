@@ -36,7 +36,8 @@ function boot(version, latest) {
   return { dom, w, asked };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 30));
+// the version check is deferred until after the first paint
+const tick = () => new Promise((r) => setTimeout(r, 900));
 
 (async () => {
   let { dom, asked } = boot('2.2', '2.3\n');

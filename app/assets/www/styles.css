@@ -61,6 +61,7 @@ body{padding:0 14px 34px}
 .sect{font-size:14px;color:var(--muted);margin:16px 4px 8px;font-weight:600}
 .sectrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sectbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.histfilter{margin:2px 0 10px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
 .itemhead{display:flex;gap:10px;align-items:center}
 .itemhead b{font-size:14px;flex:1;word-break:break-word}

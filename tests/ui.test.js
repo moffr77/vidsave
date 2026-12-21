@@ -49,7 +49,8 @@ const click = (id) => {
 };
 
 // boot
-check('boot: worker warmed on open', pings.some(u => u.includes('/ping')), pings[0] || 'none');
+// the warm-up is deferred past the first paint on purpose: no network in boot
+check('boot: nothing is fetched before the first paint', pings.length === 0, pings.join(' '));
 check('boot: empty history message', !doc.getElementById('histEmpty').classList.contains('hidden'));
 check('boot: no result card on open', doc.getElementById('result').classList.contains('hidden'));
 

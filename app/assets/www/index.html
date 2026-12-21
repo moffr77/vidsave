@@ -43,6 +43,25 @@
 </header>
 
 <main>
+  <section class="card hidden" id="queueCard">
+    <div class="hinthead"><svg class="ic gold"><use href="#i-bolt"/></svg><b id="queueTitle">في قايمة مستنية</b></div>
+    <p class="muted" id="queueHint">تقدر تشغّلها دلوقتي أو تسيبها لبعدين.</p>
+    <div class="row">
+      <button class="btn gold grow" id="btnRunQueue"><svg class="ic"><use href="#i-download"/></svg><span>شغّلها</span></button>
+      <button class="btn ghost" id="btnDropQueue"><svg class="ic"><use href="#i-close"/></svg><span>امسحها</span></button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="doneCard">
+    <div class="hinthead"><svg class="ic gold"><use href="#i-play"/></svg><b id="doneTitle">تم الحفظ</b></div>
+    <p class="muted" id="doneHint">الفيديو في الاستوديو.</p>
+    <div class="row">
+      <button class="btn gold grow" id="btnDoneOpen"><svg class="ic"><use href="#i-play"/></svg><span>افتح</span></button>
+      <button class="btn ghost" id="btnDoneShare"><svg class="ic"><use href="#i-share"/></svg><span>شارك</span></button>
+      <button class="btn ghost" id="btnDoneClose"><svg class="ic"><use href="#i-close"/></svg><span>تم</span></button>
+    </div>
+  </section>
+
   <section class="card clipcard hidden" id="clipCard">
     <div class="hinthead"><svg class="ic gold"><use href="#i-clip"/></svg><b>فيه لينك في الكليبورد</b></div>
     <p class="muted" id="clipSite">تحبه ينزل؟</p>
@@ -63,6 +82,7 @@
     </div>
     <p class="srcs">بيشتغل مع تيك توك وإنستجرام وفيسبوك وإكس، وأي لينك فيديو مباشر</p>
     <button class="btn mini ghost other" id="btnOther"><svg class="ic"><use href="#i-sliders"/></svg><span>جودة تانية</span></button>
+    <button class="btn mini ghost other hidden" id="btnSaveQueue"><svg class="ic"><use href="#i-bolt"/></svg><span>سيّبها للانتظار</span></button>
   </section>
 
   <section class="card hidden" id="igHint">
@@ -100,6 +120,11 @@
         <button class="btn mini ghost hidden" id="btnClearFailed"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الفاشل</span></button>
         <button class="btn mini ghost hidden" id="btnClearHistory"><svg class="ic"><use href="#i-trash"/></svg><span>مسح الكل</span></button>
       </div>
+    </div>
+    <div class="seg histfilter" id="histFilter">
+      <button class="segbtn on" id="btnFilterAll"><span>الكل</span></button>
+      <button class="segbtn" id="btnFilterDone"><span>خلص</span></button>
+      <button class="segbtn" id="btnFilterFailed"><span>فشل</span></button>
     </div>
     <div id="history"></div>
     <div class="emptycard" id="histEmpty">
