@@ -224,5 +224,21 @@ check('folder button: visible when there is a download',
 doc.getElementById('btnOpenFolder').dispatchEvent(new w.Event('click', { bubbles: true }));
 check('folder button: asks the phone to open the gallery', openFolderCalls === 1, 'calls=' + openFolderCalls);
 
+// 13. a screen reader can tell which option is chosen, and when the button works
+doc.getElementById('btnSettings').dispatchEvent(new w.Event('click', { bubbles: true }));
+doc.getElementById('btnQMid').dispatchEvent(new w.Event('click', { bubbles: true }));
+check('a11y: the chosen quality is announced',
+  doc.getElementById('btnQMid').getAttribute('aria-pressed') === 'true' &&
+  doc.getElementById('btnQHigh').getAttribute('aria-pressed') === 'false',
+  'mid=' + doc.getElementById('btnQMid').getAttribute('aria-pressed') +
+  ' high=' + doc.getElementById('btnQHigh').getAttribute('aria-pressed'));
+doc.getElementById('btnCloseSettings').dispatchEvent(new w.Event('click', { bubbles: true }));
+doc.getElementById('link').value = 'https://www.tiktok.com/@z/video/1000000000000000009';
+doc.getElementById('btnGo').dispatchEvent(new w.Event('click', { bubbles: true }));
+check('a11y: the toast is a live region',
+  doc.getElementById('toast').getAttribute('role') === 'status');
+check('a11y: the running list is a live region',
+  doc.getElementById('active').getAttribute('aria-live') === 'polite');
+
 console.log('\n' + (fails === 0 ? 'all feature checks passed' : fails + ' FAILED'));
 process.exit(fails === 0 ? 0 : 1);

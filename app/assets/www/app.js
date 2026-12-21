@@ -54,8 +54,27 @@
     state.busy = on;
     var b = $('btnGo');
     b.disabled = on;
+    b.setAttribute('aria-busy', on ? 'true' : 'false');
     b.querySelector('span').textContent = on ? 'بيحلل…' : 'تحميل';
   }
+
+  /* The chosen option is a colour on screen; a screen reader needs it said. */
+  var PRESSED_IDS = ['btnThemeDark', 'btnThemeLight', 'btnFilterAll', 'btnFilterDone',
+    'btnFilterFailed', 'btnQHigh', 'btnQMid', 'btnQLow', 'btnP1', 'btnP2',
+    'btnFolderMain', 'btnFolderRoot', 'btnFolderDown',
+    'btnSizeOff', 'btnSize50', 'btnSize100', 'btnSize500'];
+
+  function syncPressed() {
+    for (var i = 0; i < PRESSED_IDS.length; i++) {
+      var el = $(PRESSED_IDS[i]);
+      if (!el) continue;
+      el.setAttribute('aria-pressed', el.classList.contains('on') ? 'true' : 'false');
+    }
+  }
+
+  // one listener instead of a call in every setter: the button's own handler
+  // runs first, then this bubbles up and reads the fresh state
+  document.addEventListener('click', function () { syncPressed(); });
 
   function looksInstagram(url) {
     return /instagram\.com\//i.test(url || '');
