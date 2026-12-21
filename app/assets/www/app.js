@@ -209,6 +209,13 @@
   /* The hidden browser can go quiet: the page loads but the video request never
      shows up. Without this the row would spin with no end. */
   var SNIFF_TIMEOUT_MS = 25000;
+  /* X usually needs a login, so its capture is given a shorter rope: better to
+     fall back quickly than to leave him watching a row. */
+  var X_SNIFF_TIMEOUT_MS = 10000;
+
+  function looksX(url) {
+    return /twitter\.com|(^|[\/.])x\.com/i.test(url || '');
+  }
 
   function setRowDetail(id, text) {
     var row = state.downloads[id];
@@ -484,7 +491,7 @@
       srow.watchdog = setTimeout(function () {
         var cur = state.downloads[sid];
         if (cur && cur.state === 'running' && cur.mode === 'sniff') onSniffFailed(url);
-      }, SNIFF_TIMEOUT_MS);
+      }, looksX(url) ? X_SNIFF_TIMEOUT_MS : SNIFF_TIMEOUT_MS);
       state.downloads[sid] = srow;
       renderActive();
       sniffPending = true;

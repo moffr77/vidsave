@@ -86,6 +86,8 @@ xRun.doc.getElementById('btnGo').dispatchEvent(new xRun.w.Event('click', { bubbl
 check('x: capture tried before the server',
   xRun.calls.some(c => c[0] === 'sniff' && c[1].includes('x.com')),
   JSON.stringify(xRun.calls));
+check('x: the capture gets a shorter deadline than the others',
+  xRun.timers.indexOf(10000) >= 0, 'timers=' + xRun.timers.join(','));
 check('x: no server request before the capture answers',
   !xRun.calls.some(c => c[0] === 'download'));
 xRun.w.onSniffFailed('https://x.com/someone/status/1600649710662213632');
