@@ -93,6 +93,7 @@ body{padding:0 14px 34px}
 .setting.column{flex-direction:column;align-items:stretch;gap:8px}
 .setting.column .seg{align-self:flex-start}
 .setting p{margin:2px 0 0}
+.grouphead{font-size:12px;color:var(--gold);margin:16px 0 2px;font-weight:700;letter-spacing:.3px}
 .about{margin-top:14px;font-size:13px;color:var(--muted);line-height:1.8}
 .iconbtn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line);
   color:var(--text);border-radius:12px;padding:8px 10px;font-size:13px;font-family:inherit}

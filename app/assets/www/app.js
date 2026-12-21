@@ -493,7 +493,7 @@
         toast('يوتيوب مش مدعوم في النسخة دي');
       } else if (err.indexOf('tiktok_short_link_dead') >= 0) {
         $('igHint').classList.add('hidden');
-        toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخ اللينك الكامل');
+        toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخه من جواه');
       } else {
         $('igHint').classList.add('hidden');
         toast('مش قادر ألاقي الفيديو، جرب لينك تاني');
@@ -743,11 +743,11 @@
       } else if (err.indexOf('youtube') >= 0) {
         toast('يوتيوب مش مدعوم في النسخة دي');
       } else if (err.indexOf('tiktok_short_link_dead') >= 0) {
-        toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخ اللينك الكامل');
+        toast('اللينك ده مش لينك فيديو — افتح الفيديو وانسخه من جواه');
       } else if (j.cancelled) {
         toast('تم إلغاء التنزيل');
       } else {
-        toast('اللينك ده مش بيسمح بالتنزيل — افتح الفيديو وانسخ اللينك الكامل');
+        toast('مش قادر أنزّل اللينك ده — جرّب لينك الفيديو نفسه');
       }
       if (link && looksInstagram(link)) $('igHint').classList.remove('hidden');
       if (link) {
@@ -800,8 +800,18 @@
       return true;
     });
     $('histEmpty').classList.toggle('hidden', list.length > 0);
-    $('histEmpty').querySelector('b').textContent =
-      filter === 'failed' ? 'مفيش تحميلات فشلت' : (filter === 'done' ? 'لسه مفيش فيديو خلص' : 'لسه مفيش فيديوهات');
+    var emptyTitle = $('histEmpty').querySelector('b');
+    var emptyHint = $('histEmpty').querySelector('span');
+    if (filter === 'failed') {
+      emptyTitle.textContent = 'مفيش حاجة فشلت';
+      emptyHint.textContent = 'كل اللي جرّبته نزل تمام';
+    } else if (filter === 'done') {
+      emptyTitle.textContent = 'لسه مفيش فيديو خلص';
+      emptyHint.textContent = 'أول ما فيديو يخلص هتلاقيه هنا';
+    } else {
+      emptyTitle.textContent = 'لسه مفيش فيديوهات';
+      emptyHint.textContent = 'الصق لينك في الخانة اللي فوق واضغط تحميل';
+    }
     $('btnClearHistory').classList.toggle('hidden', list.length === 0);
     var failedCount = list.filter(function (h) { return h.failed; }).length;
     $('btnClearFailed').classList.toggle('hidden', failedCount === 0);
