@@ -125,5 +125,16 @@ for (let i = 0; i < w.localStorage.length; i++) {
 }
 check('cache: stored links stay bounded', cacheKeys <= 41, 'keys=' + cacheKeys);
 
+// 10. an answer with no qualities never opens an empty picker
+doc.getElementById('result').classList.add('hidden');
+const histBefore = doc.querySelectorAll('#history .item').length;
+w.onResolved(JSON.stringify({ ok: true, site: 'tiktok', title: 'فاضي', items: [] }),
+  'https://www.tiktok.com/@q/video/1000000000000000011');
+check('empty answer: no empty picker is shown',
+  doc.getElementById('result').classList.contains('hidden'));
+check('empty answer: the link is kept for a retry',
+  doc.querySelectorAll('#history .item').length === histBefore + 1,
+  'before=' + histBefore + ' after=' + doc.querySelectorAll('#history .item').length);
+
 console.log('\n' + (fails === 0 ? 'all stability checks passed' : fails + ' FAILED'));
 process.exit(fails === 0 ? 0 : 1);

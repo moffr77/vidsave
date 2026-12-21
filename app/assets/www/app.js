@@ -284,22 +284,27 @@
     row.state = 'failed';
     delete state.downloads[id];
     renderActive();
-    if (row.link) {
+    handOverToBrowser(row.link, row.id);
+    rowFinished();
+  }
+
+  /** The link goes to the in-app browser, and the history keeps it for a retry. */
+  function handOverToBrowser(link, rowId) {
+    if (link) {
       var failedEntry = {
-        id: row.id, title: siteTitle(row.link), uri: '', mime: 'video/mp4', name: '',
-        bytes: 0, link: row.link, failed: true, at: Date.now()
+        id: rowId || ('h' + Date.now()), title: siteTitle(link), uri: '', mime: 'video/mp4',
+        name: '', bytes: 0, link: link, failed: true, at: Date.now()
       };
       try { N.addHistory(JSON.stringify(failedEntry)); } catch (e) {}
       state.history.unshift(failedEntry);
       renderHistory();
     }
     try {
-      N.openBrowser(row.link);
+      N.openBrowser(link);
       toast('بنكمّل التنزيل من المتصفح');
     } catch (e) {
       toast('مش قادر أفتح اللينك ده، جرّب لينك تاني');
     }
-    rowFinished();
   }
 
   /** One tap: start streaming right away, no preview step. */
@@ -601,6 +606,11 @@
     }
     if (waiting && (!data.items || !data.items.length)) {
       onAllFailed(waiting.id);
+      return;
+    }
+    // An answer with no qualities would open an empty picker: a dead end.
+    if (!data.items || !data.items.length) {
+      handOverToBrowser(url || ($('link').value || '').trim(), '');
       return;
     }
     state.result = data;
