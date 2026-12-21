@@ -830,7 +830,7 @@
         (failed
           ? '<button class="btn mini gold" data-retry="' + escapeHtml(h.link) + '"><svg class="ic"><use href="#i-bolt"/></svg><span>جرّب تاني</span></button>'
           : '<button class="btn mini gold" data-open="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-play"/></svg><span>فتح</span></button>') +
-        (!failed && h.link ? '<button class="btn mini ghost" data-copy="' + escapeHtml(h.link) + '"><svg class="ic"><use href="#i-link"/></svg><span>اللينك</span></button>' : '') +
+        (h.link ? '<button class="btn mini ghost" data-copy="' + escapeHtml(h.link) + '"><svg class="ic"><use href="#i-link"/></svg><span>اللينك</span></button>' : '') +
         (!failed ? '<button class="btn mini ghost" data-share="' + escapeHtml(h.uri) + '"><svg class="ic"><use href="#i-share"/></svg><span>مشاركة</span></button>' : '') +
         '<button class="btn mini ghost" data-del="' + escapeHtml(h.uri || h.id) + '"><svg class="ic"><use href="#i-trash"/></svg><span>حذف</span></button>' +
         '</div>';
@@ -1059,7 +1059,7 @@
         var latest = String(txt || '').trim().split('\n')[0].trim();
         if (!latest || !/^[0-9.]+$/.test(latest)) { line.textContent = 'نسخة ' + ar(here); return; }
         line.textContent = newerThan(here, latest)
-          ? 'فيه نسخة أحدث: ' + latest + ' — التطبيق بيحدّث نفسه من نفس اللينك'
+          ? 'فيه نسخة أحدث: ' + latest + ' — نزّلها من نفس اللينك اللي جبت منه التطبيق'
           : 'أحدث نسخة — ' + ar(latest);
       }).catch(function () {
         line.textContent = 'نسخة ' + ar(here);
